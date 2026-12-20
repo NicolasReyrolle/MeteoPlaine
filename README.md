@@ -15,6 +15,7 @@ MeteoPlaine/
 │       ├── fetch.py         # Téléchargement des prévisions Open-Meteo
 │       └── score.py         # Scoring horaire et recommandations
 ├── tests/
+│   ├── test_fetch.py        # Tests unitaires batching / retry / concurrence
 │   └── test_score.py        # Tests unitaires (unittest / compatible pytest)
 └── meteo_plaine_*.json      # Prévisions générées localement (ignorées par Git)
 ```
@@ -59,6 +60,9 @@ Options principales :
 - `--models ...` : liste des modèles Open-Meteo (`meteofrance_arome_france`, `icon_d2`, `ecmwf_ifs025`, `gfs_seamless`).
 - `--sites-file PATH` : chemin vers le fichier de sites (défaut `sites-parapente.json` à la racine du dépôt).
 - `--max-drive MIN` : filtre sur le temps de trajet maximal.
+- `--batch-size N` : nombre de sites par requête batch Open-Meteo (défaut `30`, soit 4 requêtes pour les 28 sites × 4 modèles).
+- `--max-workers N` : nombre maximal de requêtes concurrentes (défaut `4`).
+- `--timeout SEC` / `--retries N` / `--backoff SEC` : timeout HTTP, nombre de nouvelles tentatives et délai de base exponentiel avec jitter (défauts `20s`, `3`, `1s`).
 - `-o / --output PATH` : chemin du JSON de sortie (défaut `meteo_plaine_<date>.json`).
 
 ### 2. Scorer et classer les sites
@@ -91,7 +95,7 @@ pytest
 
 ### Priorité haute — fiabilité et corrections de bugs
 
-- [ ] **Fiabiliser `meteoplaine.fetch`** : remplacer les 112 appels séquentiels (`28 × 4`) sans retry par des requêtes concurrentes bornées et/ou du batching Open-Meteo (multi-modèles / multi-coordonnées) avec retry et backoff exponentiel pour éliminer les timeouts SSL.
+- [x] **Fiabiliser `meteoplaine.fetch`** : remplacer les 112 appels séquentiels (`28 × 4`) sans retry par des requêtes concurrentes bornées et/ou du batching Open-Meteo (multi-modèles / multi-coordonnées) avec retry et backoff exponentiel pour éliminer les timeouts SSL.
 - [ ] **Valider les arguments CLI dans `meteoplaine.fetch`** : vérifier le format `--date` (`YYYY-MM-DD`) et `--start <= --end`.
 - [ ] **Rendre `SOUP_ONLY` atteignable dans `score_hour`** : aujourd'hui, avec les valeurs par défaut (`fog_combined_multiplier=0.45`, `fog_vis_cap=12.0`, `visibility_penalty_weight=0.50`, `min_combined_score=25.0`), le test `combined < 25.0` → `NO_GO` est évalué avant `elif fog_locked and aerology_score >= 60.0: status = "SOUP_ONLY"`. Il faudrait un `aerology_score >= 99.1` (avec couverture complète et `cloud_eff < 88%`) pour atteindre `SOUP_ONLY`, ce qui rend `--include-soup-only` pratiquement inopérant.
 - [ ] **Corriger la logique `PLAFOND_LIMITE` / `clear_hours` dans `summarize_site` et `print_recommendations`** : le tag `PLAFOND_LIMITE` est actuellement du code mort (affiché uniquement dans `recommended`, qui exige déjà `has_clear_window`). Séparer proprement les sites à plafond limite (non `fog_locked` mais `cloud_eff > 80%` ou `vis < 15`) des sites réellement verrouillés sous brouillard.
