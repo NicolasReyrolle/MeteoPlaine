@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+ENV/
+
+# Packaging / build
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Tests / couverture / qualite
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Donnees generees (previsions et scores)
+meteo_plaine_*.json
+scored_*.json
+
+# Secrets / configuration locale
+.env
+.env.*
+
+# Editeurs / OS
+.vscode/
+.idea/
+.DS_Store
