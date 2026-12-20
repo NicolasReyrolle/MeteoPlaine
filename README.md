@@ -15,7 +15,11 @@ MeteoPlaine/
 │       ├── fetch.py         # Téléchargement des prévisions Open-Meteo
 │       └── score.py         # Scoring horaire et recommandations
 ├── tests/
+│   ├── fixtures/
+│   │   └── flights/         # Journal de vols, snapshots figés et README dédié
 │   ├── test_fetch.py        # Tests unitaires batching / retry / concurrence
+│   ├── test_flight_journal.py   # Validation terrain hors ligne
+│   ├── test_integration_live.py # Test réseau optionnel (RUN_LIVE_TESTS=1)
 │   └── test_score.py        # Tests unitaires (unittest / compatible pytest)
 └── meteo_plaine_*.json      # Prévisions générées localement (ignorées par Git)
 ```
@@ -89,7 +93,12 @@ Options utiles :
 python -m unittest discover -s tests -v
 # ou, avec les dépendances dev :
 pytest
+
+# Test d'intégration live Open-Meteo (optionnel)
+RUN_LIVE_TESTS=1 PYTHONPATH=src python -m unittest tests/test_integration_live.py -v
 ```
+
+La stratégie de validation sur les journées de vol réelles (journal de vols, snapshots figés, plan de backfill) est documentée dans [tests/fixtures/flights/README.md](tests/fixtures/flights/README.md).
 
 ## Améliorations prévues
 

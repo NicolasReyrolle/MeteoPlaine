@@ -1,0 +1,130 @@
+[
+  {
+    "id": "2026-12-20-klusserath-sse-12h-15h",
+    "date": "2026-12-20",
+    "forecast_file": "2026-12-20.json",
+    "source": "forecast_snapshot",
+    "site": "Klüsserath (S/SE)",
+    "window": ["12:00", "15:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "marginal",
+      "conditions": ["creneau_intermittent", "plafond_localise", "rafales_moderees"],
+      "note": "Ça volait plus ou moins entre 12h et 15h à Klüsserath."
+    },
+    "expect": {
+      "any_hour_status_in": ["MARGINAL", "GO"],
+      "outranks": ["Klüsserath (SW)"]
+    }
+  },
+  {
+    "id": "2026-12-12-sion-avant-14h30",
+    "date": "2026-12-12",
+    "forecast_file": "2026-12-12.json",
+    "source": "forecast_snapshot",
+    "site": "Sion-Vaudémont (Colline de Sion)",
+    "window": ["11:00", "13:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "weak",
+      "conditions": ["vent_faible"],
+      "note": "Faible avant 14h30 à Sion."
+    },
+    "expect": {
+      "any_hour_status_in": ["MARGINAL", "GO"],
+      "forbidden_statuses": ["GO"]
+    }
+  },
+  {
+    "id": "2026-12-12-sion-apres-14h30-brouillard",
+    "date": "2026-12-12",
+    "forecast_file": "2026-12-12.json",
+    "source": "forecast_snapshot",
+    "site": "Sion-Vaudémont (Colline de Sion)",
+    "window": ["14:00", "15:00"],
+    "observed": {
+      "flyable": false,
+      "quality": "no_go",
+      "conditions": ["aerologie_volable", "brouillard"],
+      "note": "Après 14h30 plus fort et volable, mais brouillard donc impossible de décoller."
+    },
+    "expect": {
+      "all_hours_status_in": ["NO_GO", "SOUP_ONLY"],
+      "forbidden_statuses": ["GO", "MARGINAL"],
+      "expect_fog_locked": true,
+      "min_aerology_score": 60.0
+    }
+  },
+  {
+    "id": "2026-11-28-volmerange-aprem",
+    "date": "2026-11-28",
+    "forecast_file": "2026-11-28.json",
+    "source": "historical_archive",
+    "site": "Volmerange-les-Mines",
+    "window": ["12:00", "17:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "good",
+      "conditions": ["tres_bon_vol"],
+      "note": "A très bien volé à Volmerange toute l'après-midi."
+    },
+    "expect": {
+      "any_hour_status_in": ["GO", "MARGINAL"],
+      "max_rank": 5
+    }
+  },
+  {
+    "id": "2026-11-14-volmerange-aprem",
+    "date": "2026-11-14",
+    "forecast_file": "2026-11-14.json",
+    "source": "historical_archive",
+    "site": "Volmerange-les-Mines",
+    "window": ["12:00", "17:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "good",
+      "conditions": ["tres_bon_vol"],
+      "note": "A très bien volé à Volmerange toute l'après-midi."
+    },
+    "expect": {
+      "any_hour_status_in": ["GO", "MARGINAL"],
+      "max_rank": 5
+    }
+  },
+  {
+    "id": "2026-10-31-letanne-matin",
+    "date": "2026-10-31",
+    "forecast_file": "2026-10-31.json",
+    "source": "historical_archive",
+    "site": "Létanne",
+    "window": ["10:00", "12:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "good",
+      "conditions": ["tres_bon_vol"],
+      "note": "A très bien volé à Létanne avant midi."
+    },
+    "expect": {
+      "any_hour_status_in": ["GO", "MARGINAL"],
+      "max_rank": 5
+    }
+  },
+  {
+    "id": "2026-10-31-letanne-fin-aprem",
+    "date": "2026-10-31",
+    "forecast_file": "2026-10-31.json",
+    "source": "historical_archive",
+    "site": "Létanne",
+    "window": ["15:00", "17:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "good",
+      "conditions": ["tres_bon_vol"],
+      "note": "A très bien volé à Létanne après 15h."
+    },
+    "expect": {
+      "any_hour_status_in": ["GO", "MARGINAL"],
+      "max_rank": 5
+    }
+  }
+]
