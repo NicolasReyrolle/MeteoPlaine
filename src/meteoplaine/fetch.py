@@ -19,7 +19,7 @@ MODELS = [
     "gfs_seamless",
 ]
 
-DEFAULT_SITES_PATH = Path(__file__).with_name("sites-parapente.json")
+DEFAULT_SITES_PATH = Path(__file__).resolve().parents[2] / "sites-parapente.json"
 
 
 def build_ssl_context() -> ssl.SSLContext:

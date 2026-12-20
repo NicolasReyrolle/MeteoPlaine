@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meteoplaine"
+version = "0.1.0"
+description = "Prévisions multi-modèles et scoring parapente pour sites de plaine."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "certifi>=2024.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+meteoplaine-fetch = "meteoplaine.fetch:main"
+meteoplaine-score = "meteoplaine.score:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

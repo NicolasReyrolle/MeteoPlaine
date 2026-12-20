@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from meteoplaine.score import (  # noqa: E402
+    ScoringConfig,
+    angle_in_sector,
+    circular_distance_to_sector,
+    effective_low_cloud,
+    merge_flyable_windows,
+    parse_sectors,
+    score_hour,
+    sector_score,
+    summarize_site,
+    wind_score,
+)
+
+
+def _model_row(
+    wind_kmh: float = 14.0,
+    gust_kmh: float = 18.0,
+    dir_deg: float = 225.0,
+    precip_mm: float = 0.0,
+    cloud_low_pct: float = 20.0,
+    pbl_m: float | None = 800.0,
+) -> dict[str, float | None]:
+    return {
+        "hour": "12:00",
+        "wind_kmh": wind_kmh,
+        "gust_kmh": gust_kmh,
+        "dir_deg": dir_deg,
+        "precip_mm": precip_mm,
+        "cloud_low_pct": cloud_low_pct,
+        "pbl_m": pbl_m,
+    }
+
+
+def _all_models(**kwargs: float | None) -> dict[str, dict[str, float | None]]:
+    return {
+        "meteofrance_arome_france": _model_row(**kwargs),
+        "icon_d2": _model_row(**kwargs),
+        "ecmwf_ifs025": _model_row(**kwargs),
+        "gfs_seamless": _model_row(**kwargs),
+    }
+
+
+class TestSectorGeometryAndScore(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def test_wrap_around_sector(self) -> None:
+        self.assertTrue(angle_in_sector(350.0, 330.0, 30.0))
+        self.assertTrue(angle_in_sector(10.0, 330.0, 30.0))
+        self.assertFalse(angle_in_sector(90.0, 330.0, 30.0))
+        self.assertEqual(circular_distance_to_sector(355.0, 330.0, 30.0), 0.0)
+        self.assertAlmostEqual(circular_distance_to_sector(320.0, 330.0, 30.0), 10.0)
+
+    def test_parse_legacy_sector_string(self) -> None:
+        sectors = parse_sectors({"sectors": "SO-O (N tol)"})
+        self.assertEqual(len(sectors), 2)
+        self.assertEqual(sectors[0]["role"], "primary")
+        self.assertEqual(sectors[1]["role"], "tolerance")
+
+    def test_sector_score_inside_and_outside(self) -> None:
+        sectors = [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}]
+        self.assertEqual(sector_score(225.0, 15.0, sectors, self.cfg), 100.0)
+        edge = sector_score(253.5, 15.0, sectors, self.cfg)
+        self.assertGreater(edge, self.cfg.sector_outside_floor)
+        self.assertLess(edge, 100.0)
+        far = sector_score(45.0, 15.0, sectors, self.cfg)
+        self.assertEqual(far, 0.0)
+
+
+class TestWindScore(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def test_ideal_wind_low_gust_spread(self) -> None:
+        score = wind_score(15.0, 15.0, self.cfg)
+        self.assertEqual(score, 100.0)
+
+    def test_missing_or_negative_wind(self) -> None:
+        self.assertEqual(wind_score(None, 20.0, self.cfg), 0.0)
+        self.assertEqual(wind_score(-3.0, 10.0, self.cfg), 0.0)
+
+    def test_gust_spread_and_warn_penalty(self) -> None:
+        calm_gust = wind_score(15.0, 18.0, self.cfg)
+        strong_gust = wind_score(15.0, 30.0, self.cfg)
+        hard_gust = wind_score(15.0, 38.0, self.cfg)
+        self.assertGreater(calm_gust, strong_gust)
+        self.assertGreater(strong_gust, hard_gust)
+
+
+class TestEffectiveLowCloud(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def test_meso_fog_lock_ignores_gfs_clearing(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(cloud_low_pct=95.0),
+            "icon_d2": _model_row(cloud_low_pct=90.0),
+            "ecmwf_ifs025": _model_row(cloud_low_pct=85.0),
+            "gfs_seamless": _model_row(cloud_low_pct=10.0),
+        }
+        cloud_eff, fog_locked, reason = effective_low_cloud(rows, self.cfg)
+        self.assertTrue(fog_locked)
+        self.assertEqual(reason, "meso_fog_lock_gfs_ignored")
+        self.assertEqual(cloud_eff, 90.0)
+
+    def test_no_fog_lock_uses_all_models_mean(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(cloud_low_pct=90.0),
+            "icon_d2": _model_row(cloud_low_pct=40.0),
+            "ecmwf_ifs025": _model_row(cloud_low_pct=30.0),
+            "gfs_seamless": _model_row(cloud_low_pct=20.0),
+        }
+        cloud_eff, fog_locked, reason = effective_low_cloud(rows, self.cfg)
+        self.assertFalse(fog_locked)
+        self.assertEqual(reason, "multi_model_mean")
+        self.assertEqual(cloud_eff, 45.0)
+
+
+class TestScoreHour(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+        self.sectors = [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}]
+
+    def test_clear_ideal_hour_is_go(self) -> None:
+        rows = _all_models(wind_kmh=15.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=15.0)
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertEqual(res["status"], "GO")
+        self.assertFalse(res["fog_locked"])
+        self.assertTrue(res["transition_established"])
+
+    def test_precipitation_forces_no_go(self) -> None:
+        rows = _all_models(precip_mm=0.6)
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertEqual(res["status"], "NO_GO")
+
+    def test_missing_arome_prevents_go(self) -> None:
+        rows = _all_models()
+        del rows["meteofrance_arome_france"]
+        res = score_hour(
+            "12:00",
+            rows,
+            self.sectors,
+            [600.0],
+            ["meteofrance_arome_france"],
+            False,
+            20,
+            self.cfg,
+        )
+        self.assertTrue(res["arome_missing"])
+        self.assertEqual(res["status"], "MARGINAL")
+
+    def test_hard_fog_forces_no_go(self) -> None:
+        rows = _all_models(cloud_low_pct=96.0)
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["fog_locked"])
+        self.assertTrue(res["fog_hard"])
+        self.assertEqual(res["status"], "NO_GO")
+
+
+class TestWindowsAndSummary(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def _hour_entry(
+        self,
+        hour: str,
+        status: str,
+        *,
+        fog_locked: bool = False,
+        vis: float = 70.0,
+        cloud: float = 30.0,
+        aero: float = 75.0,
+        comb: float = 70.0,
+        feas: float = 68.0,
+        ceiling_limit: bool = False,
+    ) -> dict[str, object]:
+        return {
+            "hour": hour,
+            "status": status,
+            "aerology_score": aero,
+            "visibility_score": vis,
+            "combined_score": comb,
+            "feasibility_score": feas,
+            "fog_locked": fog_locked,
+            "ceiling_limit": ceiling_limit,
+            "arome_missing": False,
+            "cloud_low_eff_pct": cloud,
+        }
+
+    def test_merge_flyable_windows_splits_gaps(self) -> None:
+        hours = [
+            self._hour_entry("10:00", "NO_GO"),
+            self._hour_entry("11:00", "MARGINAL"),
+            self._hour_entry("12:00", "GO"),
+            self._hour_entry("13:00", "NO_GO"),
+            self._hour_entry("14:00", "MARGINAL"),
+        ]
+        windows = merge_flyable_windows(hours, include_soup_only=False)
+        self.assertEqual([w["label"] for w in windows], ["11:00-13:00", "14:00-15:00"])
+        self.assertEqual(windows[0]["best_status"], "GO")
+
+    def test_summarize_site_sustained_clear_window(self) -> None:
+        site = {
+            "hours": [
+                self._hour_entry("11:00", "MARGINAL"),
+                self._hour_entry("12:00", "GO"),
+                self._hour_entry("13:00", "NO_GO"),
+            ]
+        }
+        summary = summarize_site(site, self.cfg)
+        self.assertTrue(summary["flyable"])
+        self.assertTrue(summary["has_clear_window"])
+        self.assertTrue(summary["has_sustained_clear_window"])
+        self.assertEqual(summary["max_clear_hours"], 2)
+        self.assertEqual(summary["best_status"], "GO")
+
+    def test_summarize_site_isolated_clear_window(self) -> None:
+        site = {"hours": [self._hour_entry("14:00", "MARGINAL")]}
+        summary = summarize_site(site, self.cfg)
+        self.assertTrue(summary["flyable"])
+        self.assertTrue(summary["has_clear_window"])
+        self.assertFalse(summary["has_sustained_clear_window"])
+        self.assertEqual(summary["max_clear_hours"], 1)
+
+    def test_summarize_site_no_flyable_hours(self) -> None:
+        site = {"hours": [self._hour_entry("10:00", "NO_GO")]}
+        summary = summarize_site(site, self.cfg)
+        self.assertFalse(summary["flyable"])
+        self.assertEqual(summary["best_status"], "NO_GO")
+
+
+if __name__ == "__main__":
+    unittest.main()
