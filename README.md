@@ -13,15 +13,16 @@ MeteoPlaine/
 │   └── meteoplaine/
 │       ├── __init__.py
 │       ├── fetch.py         # Téléchargement des prévisions Open-Meteo
-│       └── score.py         # Scoring horaire et recommandations
-├── tests/
-│   ├── fixtures/
-│   │   └── flights/         # Journal de vols, snapshots figés et README dédié
-│   ├── test_fetch.py        # Tests unitaires batching / retry / concurrence
-│   ├── test_flight_journal.py   # Validation terrain hors ligne
-│   ├── test_integration_live.py # Test réseau optionnel (RUN_LIVE_TESTS=1)
-│   └── test_score.py        # Tests unitaires (unittest / compatible pytest)
-└── meteo_plaine_*.json      # Prévisions générées localement (ignorées par Git)
+│       ├── score.py         # Scoring horaire et recommandations
+│       └── run.py           # Commande unifiée fetch+score (meteoplaine-run)
+├── forecasts/               # Prévisions mises en cache (ignorées par Git)
+└── tests/
+    ├── fixtures/
+    │   └── flights/         # Journal de vols, snapshots figés et README dédié
+    ├── test_fetch.py        # Tests unitaires batching / retry / concurrence
+    ├── test_flight_journal.py   # Validation terrain hors ligne
+    ├── test_integration_live.py # Test réseau optionnel (RUN_LIVE_TESTS=1)
+    └── test_score.py        # Tests unitaires (unittest / compatible pytest)
 ```
 
 ## Installation
@@ -34,7 +35,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Pour installer le package en mode éditable (et disposer des commandes `meteoplaine-fetch` / `meteoplaine-score`) :
+Pour installer le package en mode éditable (et disposer des commandes `meteoplaine-run` / `meteoplaine-fetch` / `meteoplaine-score`) :
 
 ```bash
 pip install -e .
@@ -48,38 +49,56 @@ pip install -e ".[dev]"
 
 ## Utilisation
 
-### 1. Récupérer les prévisions
+### 1. Commande unifiée (usage courant)
 
 ```bash
-# Avec le package installé (pip install -e .)
-meteoplaine-fetch --date 2026-12-20
+# Aujourd'hui (défaut)
+meteoplaine-run
 
-# Ou sans installation éditable
-PYTHONPATH=src python -m meteoplaine.fetch --date 2026-12-20
+# Demain
+meteoplaine-run --date tomorrow
+
+# Date explicite
+meteoplaine-run --date 2026-12-20
 ```
 
+Le fetch n'est déclenché que si le fichier `forecasts/meteo_plaine_<date>.json` est absent ou plus vieux que 3 heures. Pour forcer un re-fetch : `--max-age 0`.
+
 Options principales :
+
+- `--date DATE` : date cible (`YYYY-MM-DD`, `today` ou `tomorrow`, défaut `today`).
+- `--max-age H` : re-fetch si le fichier est plus vieux que `H` heures (défaut `3`).
+- `--forecasts-dir PATH` : répertoire de cache des prévisions (défaut `forecasts/`).
+- `--max-drive MIN` : filtre sur le temps de trajet maximal.
+- `--verbose` : détail horaire complet par site.
+- `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les recommandations.
+- `-o / --output PATH` : export des scores détaillés en JSON.
+
+### 2. Commandes séparées (tuning de paramètres)
+
+Pour tester plusieurs jeux de paramètres de scoring sur un fichier déjà récupéré :
+
+```bash
+# Récupérer une fois
+meteoplaine-fetch --date 2026-12-20 -o forecasts/meteo_plaine_2026-12-20.json
+
+# Scorer avec différents paramètres
+meteoplaine-score forecasts/meteo_plaine_2026-12-20.json --gust-warn 22
+meteoplaine-score forecasts/meteo_plaine_2026-12-20.json --fog-lock-pct 80 --verbose
+```
+
+Options de `meteoplaine-fetch` :
 
 - `--start 10` / `--end 17` : fenêtre horaire (fuseau `Europe/Paris`, défaut `10h-17h`).
 - `--models ...` : liste des modèles Open-Meteo (`meteofrance_arome_france`, `icon_d2`, `ecmwf_ifs025`, `gfs_seamless`).
 - `--sites-file PATH` : chemin vers le fichier de sites (défaut `sites-parapente.json` à la racine du dépôt).
 - `--max-drive MIN` : filtre sur le temps de trajet maximal.
-- `--batch-size N` : nombre de sites par requête batch Open-Meteo (défaut `30`, soit 4 requêtes pour les 28 sites × 4 modèles).
+- `--batch-size N` : nombre de sites par requête batch Open-Meteo (défaut `30`).
 - `--max-workers N` : nombre maximal de requêtes concurrentes (défaut `4`).
-- `--timeout SEC` / `--retries N` / `--backoff SEC` : timeout HTTP, nombre de nouvelles tentatives et délai de base exponentiel avec jitter (défauts `20s`, `3`, `1s`).
+- `--timeout SEC` / `--retries N` / `--backoff SEC` : timeout HTTP, retry et backoff exponentiel (défauts `20s`, `3`, `1s`).
 - `-o / --output PATH` : chemin du JSON de sortie (défaut `meteo_plaine_<date>.json`).
 
-### 2. Scorer et classer les sites
-
-```bash
-# Avec le package installé (pip install -e .)
-meteoplaine-score meteo_plaine_2026-12-20.json
-
-# Ou sans installation éditable
-PYTHONPATH=src python -m meteoplaine.score meteo_plaine_2026-12-20.json
-```
-
-Options utiles :
+Options de `meteoplaine-score` :
 
 - `--verbose` : détail horaire complet par site.
 - `-o / --output PATH` : export des scores détaillés en JSON.

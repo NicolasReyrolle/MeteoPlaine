@@ -7,10 +7,12 @@ MeteoPlaine/
 ├── pyproject.toml              # Build, CLI scripts, ruff (line-length=100, py311), pytest config
 ├── requirements.txt            # Runtime: certifi>=2024.0.0 only
 ├── sites-parapente.json        # 28 site definitions (name, lat, lon, sectors, drive_min, …)
+├── forecasts/                  # Cached forecast JSON files (gitignored)
 ├── src/meteoplaine/
 │   ├── __init__.py             # Package marker
-│   ├── fetch.py                # CLI: download forecasts → meteo_plaine_<date>.json
+│   ├── fetch.py                # CLI: download forecasts → forecasts/meteo_plaine_<date>.json
 │   ├── score.py                # CLI: score forecast JSON → ranked recommendations
+│   ├── run.py                  # CLI: unified fetch+score (meteoplaine-run), cache-aware
 │   └── _output.py              # Presentation layer (print_recommendations, formatting)
 └── tests/
     ├── fixtures/flights/       # Frozen forecast snapshots + journal.json (real flight days)
@@ -21,6 +23,13 @@ MeteoPlaine/
 ```
 
 ## Core Components
+
+### run.py
+
+- `is_stale(path, max_age_hours)` — checks file existence and mtime
+- `ensure_forecast(date, dir, max_age)` — conditional fetch, prints cache hit message
+- `main()` — resolves `today`/`tomorrow` aliases, calls `ensure_forecast` then `score_dataset`
+- Entry point: `meteoplaine-run` (default date: today, default max-age: 3h, default dir: `forecasts/`)
 
 ### fetch.py
 
