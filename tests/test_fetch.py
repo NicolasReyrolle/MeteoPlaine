@@ -10,19 +10,20 @@ import urllib.error
 import urllib.parse
 from email.message import Message
 from pathlib import Path
-from typing import Any
+from typing import Any, Self, cast
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from meteoplaine.fetch import (  # noqa: E402
-    _build_forecast_url,
-    _is_retryable_error,
-    _request_json_with_retry,
-    _retry_delay_seconds,
+from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
+from meteoplaine.fetch import (
+    build_forecast_url,
     fetch_all_forecasts,
     fetch_batch_model,
+    is_retryable_error,
+    request_json_with_retry,
+    retry_delay_seconds,
 )
 
 
@@ -60,7 +61,7 @@ class _FakeResponse:
     def read(self) -> bytes:
         return self._body
 
-    def __enter__(self) -> _FakeResponse:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:
@@ -80,10 +81,49 @@ def _http_error(code: int, headers: dict[str, str] | None = None) -> urllib.erro
     )
 
 
+class TestValidateCwdPath(unittest.TestCase):
+    def test_path_inside_cwd_is_accepted(self) -> None:
+        cwd = Path.cwd()
+        path = cwd / "meteo_plaine_2026-12-20.json"
+        result = validate_cwd_path(path, "--output")
+        self.assertEqual(result, path.resolve())
+
+    def test_traversal_outside_cwd_is_rejected(self) -> None:
+        traversal = Path.cwd() / ".." / ".." / "etc" / "passwd"
+        with self.assertRaises(ValueError):
+            validate_cwd_path(traversal, "--output")
+
+    def test_absolute_path_outside_cwd_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_cwd_path(Path("/tmp/evil.json"), "input_json")
+
+
+class TestValidateSitesPath(unittest.TestCase):
+    def test_path_inside_allowed_dir_is_accepted(self) -> None:
+        allowed = Path("/tmp/sites")
+        path = Path("/tmp/sites/sites-parapente.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        result = validate_confined_path(path, allowed, "--sites-file")
+        self.assertEqual(result, path.resolve())
+
+    def test_traversal_outside_allowed_dir_is_rejected(self) -> None:
+        allowed = Path("/tmp/sites")
+        traversal = Path("/tmp/sites/../../../etc/passwd")
+        with self.assertRaises(ValueError, msg="path traversal must be rejected"):
+            validate_confined_path(traversal, allowed, "--sites-file")
+
+    def test_sibling_directory_is_rejected(self) -> None:
+        allowed = Path("/tmp/sites")
+        sibling = Path("/tmp/other/sites-parapente.json")
+        with self.assertRaises(ValueError):
+            validate_confined_path(sibling, allowed, "--sites-file")
+
+
 class TestUrlAndRetryHelpers(unittest.TestCase):
     def test_build_forecast_url_multi_site(self) -> None:
         sites = [_site("A", 49.4, 6.1), _site("B", 49.5, 6.2)]
-        url = _build_forecast_url(sites, "icon_d2", "2026-12-20")
+        url = build_forecast_url(sites, "icon_d2", "2026-12-20")
         parsed = urllib.parse.urlparse(url)
         qs = urllib.parse.parse_qs(parsed.query)
         self.assertEqual(qs["latitude"], ["49.4,49.5"])
@@ -93,28 +133,28 @@ class TestUrlAndRetryHelpers(unittest.TestCase):
         self.assertIn("latitude=49.4,49.5", url)
 
     def test_retryable_error_classification(self) -> None:
-        self.assertTrue(_is_retryable_error(ssl.SSLError("handshake timed out")))
-        self.assertTrue(_is_retryable_error(TimeoutError("timed out")))
-        self.assertTrue(_is_retryable_error(urllib.error.URLError("timeout")))
-        self.assertTrue(_is_retryable_error(http.client.RemoteDisconnected("closed")))
-        self.assertTrue(_is_retryable_error(_http_error(429)))
-        self.assertTrue(_is_retryable_error(_http_error(503)))
+        self.assertTrue(is_retryable_error(ssl.SSLError("handshake timed out")))
+        self.assertTrue(is_retryable_error(TimeoutError("timed out")))
+        self.assertTrue(is_retryable_error(urllib.error.URLError("timeout")))
+        self.assertTrue(is_retryable_error(http.client.RemoteDisconnected("closed")))
+        self.assertTrue(is_retryable_error(_http_error(429)))
+        self.assertTrue(is_retryable_error(_http_error(503)))
 
-        self.assertFalse(_is_retryable_error(_http_error(400)))
-        self.assertFalse(_is_retryable_error(_http_error(404)))
-        self.assertFalse(_is_retryable_error(ValueError("bad schema")))
+        self.assertFalse(is_retryable_error(_http_error(400)))
+        self.assertFalse(is_retryable_error(_http_error(404)))
+        self.assertFalse(is_retryable_error(ValueError("bad schema")))
 
     def test_retry_delay_backoff_and_retry_after(self) -> None:
-        d0 = _retry_delay_seconds(0, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
-        d1 = _retry_delay_seconds(1, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
-        d2 = _retry_delay_seconds(2, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
+        d0 = retry_delay_seconds(0, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
+        d1 = retry_delay_seconds(1, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
+        d2 = retry_delay_seconds(2, TimeoutError(), 1.0, jitter_fn=lambda a, b: 0.0)
         self.assertEqual((d0, d1, d2), (1.0, 2.0, 4.0))
 
         ra_err = _http_error(429, headers={"Retry-After": "3.5"})
-        self.assertEqual(_retry_delay_seconds(0, ra_err, 1.0, jitter_fn=lambda a, b: 0.5), 3.5)
+        self.assertEqual(retry_delay_seconds(0, ra_err, 1.0, jitter_fn=lambda a, b: 0.5), 3.5)
 
         capped_err = _http_error(429, headers={"Retry-After": "999"})
-        self.assertEqual(_retry_delay_seconds(0, capped_err, 1.0), 30.0)
+        self.assertEqual(retry_delay_seconds(0, capped_err, 1.0), 30.0)
 
 
 class TestRequestWithRetry(unittest.TestCase):
@@ -129,7 +169,7 @@ class TestRequestWithRetry(unittest.TestCase):
                 raise urllib.error.URLError(ssl.SSLError("The handshake operation timed out"))
             return _FakeResponse({"ok": True})
 
-        result = _request_json_with_retry(
+        result = request_json_with_retry(
             "https://example.test",
             retries=3,
             backoff=0.5,
@@ -151,7 +191,7 @@ class TestRequestWithRetry(unittest.TestCase):
             raise _http_error(400)
 
         with self.assertRaises(urllib.error.HTTPError):
-            _request_json_with_retry(
+            request_json_with_retry(
                 "https://example.test",
                 retries=3,
                 backoff=1.0,
@@ -171,7 +211,7 @@ class TestRequestWithRetry(unittest.TestCase):
             raise TimeoutError("timed out")
 
         with self.assertRaises(TimeoutError):
-            _request_json_with_retry(
+            request_json_with_retry(
                 "https://example.test",
                 retries=2,
                 backoff=0.25,
@@ -210,10 +250,12 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         )
         self.assertEqual(len(urls_called), 1)
         self.assertIsInstance(results[0], list)
-        self.assertEqual([r["hour"] for r in results[0]], ["10:00", "11:00"])
-        self.assertEqual(results[0][0]["wind_kmh"], 10.0)
+        rows0 = cast(list[dict[str, Any]], results[0])
+        self.assertEqual([r["hour"] for r in rows0], ["10:00", "11:00"])
+        self.assertEqual(rows0[0]["wind_kmh"], 10.0)
         self.assertEqual(results[1], {"error": "out of domain"})
-        self.assertEqual(results[2][0]["wind_kmh"], 18.0)
+        rows2 = cast(list[dict[str, Any]], results[2])
+        self.assertEqual(rows2[0]["wind_kmh"], 18.0)
 
     def test_batch_failure_falls_back_to_per_site(self) -> None:
         sites = [_site("Good", 49.4, 6.1), _site("Bad", 99.9, 6.2)]
@@ -238,7 +280,8 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         )
         self.assertEqual(len(urls_called), 3)
         self.assertIsInstance(results[0], list)
-        self.assertEqual(results[0][0]["wind_kmh"], 12.0)
+        rows0 = cast(list[dict[str, Any]], results[0])
+        self.assertEqual(rows0[0]["wind_kmh"], 12.0)
         self.assertIsInstance(results[1], dict)
         self.assertIn("error", results[1])
 
@@ -258,7 +301,8 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
             sleep_fn=lambda _: None,
         )
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0][0]["wind_kmh"], 15.0)
+        rows0 = cast(list[dict[str, Any]], results[0])
+        self.assertEqual(rows0[0]["wind_kmh"], 15.0)
 
     def test_fetch_all_forecasts_preserves_order_with_concurrency(self) -> None:
         sites = [_site("S1", 49.1, 6.1), _site("S2", 49.2, 6.2), _site("S3", 49.3, 6.3)]
