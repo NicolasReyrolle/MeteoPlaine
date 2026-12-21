@@ -20,7 +20,7 @@ JOURNAL_PATH = FLIGHTS_DIR / "journal.json"
 def _load_journal() -> list[dict[str, Any]]:
     data = json.loads(JOURNAL_PATH.read_text(encoding="utf-8"))
     if not isinstance(data, list):
-        raise ValueError(f"Expected a JSON list in {JOURNAL_PATH}")
+        raise TypeError(f"Expected a JSON list in {JOURNAL_PATH}")
     return data
 
 
