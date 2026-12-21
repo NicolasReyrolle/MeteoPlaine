@@ -88,6 +88,7 @@
     },
     "expect": {
       "any_hour_status_in": ["GO", "MARGINAL"],
+      "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
     }
   },
@@ -106,7 +107,25 @@
     },
     "expect": {
       "any_hour_status_in": ["GO", "MARGINAL"],
+      "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
+    }
+  },
+  {
+    "id": "2026-10-31-letanne-midi",
+    "date": "2026-10-31",
+    "forecast_file": "2026-10-31.json",
+    "source": "historical_archive",
+    "site": "Létanne",
+    "window": ["13:00", "14:00"],
+    "observed": {
+      "flyable": false,
+      "quality": "no_go",
+      "conditions": ["vent_faible"],
+      "note": "Ne volait pas sur le créneau de midi (trop faible). Reprise vers 14h–15h (voir entrée fin-aprem)."
+    },
+    "expect": {
+      "forbidden_statuses": ["GO"]
     }
   },
   {
@@ -124,6 +143,7 @@
     },
     "expect": {
       "any_hour_status_in": ["GO", "MARGINAL"],
+      "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
     }
   }

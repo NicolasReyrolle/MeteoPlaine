@@ -82,6 +82,7 @@ class ScoringConfig:
     hard_max_gust_kmh: float = 32.0
     gust_consensus_threshold_kmh: float = 32.0
     gust_consensus_min_models: int = 2
+    gust_meso_confirm_min_models: int = 2
     gust_hard_margin_kmh: float = 4.0
     sector_falloff_deg: float = 12.0
     sector_outside_floor: float = 15.0
@@ -303,6 +304,53 @@ def effective_low_cloud(
     return round(mean_cloud, 1), fog_locked, reason
 
 
+def effective_gusts(
+    model_rows: dict[str, dict[str, Any]],
+    cfg: ScoringConfig,
+) -> tuple[list[float], bool, str]:
+    """Return gust values for safety guards while ignoring unconfirmed GFS spikes."""
+    meso_gusts = [
+        g
+        for m in MESO_MODELS
+        if m in model_rows
+        and (g := _clean_float(model_rows[m].get("gust_kmh"))) is not None
+        and g >= 0.0
+    ]
+    gfs_gust = (
+        _clean_float(model_rows["gfs_seamless"].get("gust_kmh"))
+        if "gfs_seamless" in model_rows
+        else None
+    )
+
+    gfs_ignored = False
+    if (
+        gfs_gust is not None
+        and gfs_gust >= 0.0
+        and len(meso_gusts) >= cfg.gust_meso_confirm_min_models
+    ):
+        max_meso = max(meso_gusts)
+        unconfirmed_warn = (
+            gfs_gust > cfg.gust_warn_kmh and max_meso <= cfg.gust_warn_kmh
+        )
+        unconfirmed_hard = (
+            gfs_gust > cfg.gust_consensus_threshold_kmh
+            and max_meso <= cfg.gust_consensus_threshold_kmh
+        )
+        gfs_ignored = unconfirmed_warn or unconfirmed_hard
+
+    candidates: list[float] = []
+    for model, row in model_rows.items():
+        val = _clean_float(row.get("gust_kmh"))
+        if val is None or val < 0.0:
+            continue
+        if gfs_ignored and model == "gfs_seamless":
+            continue
+        candidates.append(val)
+
+    reason = "meso_gust_guard_gfs_ignored" if gfs_ignored else "all_models"
+    return candidates, gfs_ignored, reason
+
+
 def model_dispersion_penalty(model_rows: dict[str, dict[str, Any]], cfg: ScoringConfig) -> float:
     """Compute a multiplicative penalty (0..dispersion_penalty_max) for strong inter-model wind spread."""
     winds = [
@@ -388,15 +436,17 @@ def score_hour(
         for row in model_rows.values()
         if (p := _clean_float(row.get("precip_mm"))) is not None
     ]
-    gusts = [
+    all_gusts = [
         g
         for row in model_rows.values()
         if (g := _clean_float(row.get("gust_kmh"))) is not None and g >= 0.0
     ]
+    gusts, gfs_gust_ignored, gust_rule = effective_gusts(model_rows, cfg)
 
     gust_over_consensus = sum(1 for g in gusts if g > cfg.gust_consensus_threshold_kmh)
     gust_consensus_breach = gust_over_consensus >= cfg.gust_consensus_min_models
     median_gust = statistics.median(gusts) if gusts else 0.0
+    raw_max_gust = max(all_gusts) if all_gusts else 0.0
 
     primary_sectors = [s for s in sectors if s.get("role", "primary") == "primary"]
     ref_sectors = primary_sectors if primary_sectors else sectors
@@ -533,8 +583,11 @@ def score_hour(
         "pbl_rising": pbl_rising,
         "max_precip_mm": round(max_precip, 2),
         "max_gust_kmh": round(max_gust, 1),
+        "raw_max_gust_kmh": round(raw_max_gust, 1),
         "median_gust_kmh": round(median_gust, 1),
         "gust_consensus_breach": gust_consensus_breach,
+        "gfs_gust_ignored": gfs_gust_ignored,
+        "gust_rule": gust_rule,
         "status": status,
     }
 
@@ -872,8 +925,9 @@ def print_verbose(scored: dict[str, Any]) -> None:
         for h in site["hours"]:
             lim_tag = " LIM" if h.get("ceiling_limit") else ""
             off_tag = " OFF" if h.get("meso_both_off_sector") else ""
+            gfs_tag = " GFS_G_IGN" if h.get("gfs_gust_ignored") else ""
             print(
-                f"  {h['hour']} -> {h['status']:8s}{lim_tag}{off_tag} feas={h['feasibility_score']:5.1f} "
+                f"  {h['hour']} -> {h['status']:8s}{lim_tag}{off_tag}{gfs_tag} feas={h['feasibility_score']:5.1f} "
                 f"aero={h['aerology_score']:5.1f} dir={h['dir_score']:5.1f} vis={h['visibility_score']:5.1f} "
                 f"comb={h['combined_score']:5.1f} gust_max={h['max_gust_kmh']:4.1f} "
                 f"gust_med={h['median_gust_kmh']:4.1f} "

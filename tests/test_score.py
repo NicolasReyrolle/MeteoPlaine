@@ -12,6 +12,7 @@ from meteoplaine.score import (  # noqa: E402
     ScoringConfig,
     angle_in_sector,
     circular_distance_to_sector,
+    effective_gusts,
     effective_low_cloud,
     merge_flyable_windows,
     parse_sectors,
@@ -126,6 +127,85 @@ class TestEffectiveLowCloud(unittest.TestCase):
         self.assertEqual(cloud_eff, 45.0)
 
 
+class TestEffectiveGusts(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def test_ignores_unconfirmed_gfs_hard_spike_when_meso_calm(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(gust_kmh=20.0),
+            "icon_d2": _model_row(gust_kmh=24.0),
+            "ecmwf_ifs025": _model_row(gust_kmh=25.0),
+            "gfs_seamless": _model_row(gust_kmh=40.0),
+        }
+        gusts, gfs_ignored, reason = effective_gusts(rows, self.cfg)
+        self.assertTrue(gfs_ignored)
+        self.assertEqual(reason, "meso_gust_guard_gfs_ignored")
+        self.assertEqual(sorted(gusts), [20.0, 24.0, 25.0])
+
+    def test_ignores_unconfirmed_gfs_warn_spike_when_meso_below_warn(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(gust_kmh=22.0),
+            "icon_d2": _model_row(gust_kmh=25.0),
+            "ecmwf_ifs025": _model_row(gust_kmh=25.0),
+            "gfs_seamless": _model_row(gust_kmh=31.0),
+        }
+        gusts, gfs_ignored, reason = effective_gusts(rows, self.cfg)
+        self.assertTrue(gfs_ignored)
+        self.assertEqual(reason, "meso_gust_guard_gfs_ignored")
+        self.assertEqual(max(gusts), 25.0)
+
+    def test_ignores_unconfirmed_gfs_hard_spike_with_ecmwf_over_consensus(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(gust_kmh=23.0),
+            "icon_d2": _model_row(gust_kmh=25.9),
+            "ecmwf_ifs025": _model_row(gust_kmh=32.4),
+            "gfs_seamless": _model_row(gust_kmh=37.1),
+        }
+        gusts, gfs_ignored, _ = effective_gusts(rows, self.cfg)
+        self.assertTrue(gfs_ignored)
+        self.assertEqual(sorted(gusts), [23.0, 25.9, 32.4])
+
+    def test_keeps_gfs_when_meso_confirms_hard_gust(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(gust_kmh=28.0),
+            "icon_d2": _model_row(gust_kmh=33.0),
+            "ecmwf_ifs025": _model_row(gust_kmh=30.0),
+            "gfs_seamless": _model_row(gust_kmh=38.0),
+        }
+        gusts, gfs_ignored, reason = effective_gusts(rows, self.cfg)
+        self.assertFalse(gfs_ignored)
+        self.assertEqual(reason, "all_models")
+        self.assertEqual(max(gusts), 38.0)
+
+    def test_keeps_gfs_when_meso_confirms_warn_gust(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(gust_kmh=24.0),
+            "icon_d2": _model_row(gust_kmh=28.0),
+            "ecmwf_ifs025": _model_row(gust_kmh=26.0),
+            "gfs_seamless": _model_row(gust_kmh=30.0),
+        }
+        gusts, gfs_ignored, _ = effective_gusts(rows, self.cfg)
+        self.assertFalse(gfs_ignored)
+        self.assertEqual(max(gusts), 30.0)
+
+    def test_keeps_gfs_when_only_one_meso_model_available(self) -> None:
+        rows = {
+            "icon_d2": _model_row(gust_kmh=22.0),
+            "ecmwf_ifs025": _model_row(gust_kmh=24.0),
+            "gfs_seamless": _model_row(gust_kmh=40.0),
+        }
+        gusts, gfs_ignored, _ = effective_gusts(rows, self.cfg)
+        self.assertFalse(gfs_ignored)
+        self.assertEqual(max(gusts), 40.0)
+
+    def test_keeps_gfs_when_only_gfs_available(self) -> None:
+        rows = {"gfs_seamless": _model_row(gust_kmh=40.0)}
+        gusts, gfs_ignored, _ = effective_gusts(rows, self.cfg)
+        self.assertFalse(gfs_ignored)
+        self.assertEqual(gusts, [40.0])
+
+
 class TestScoreHour(unittest.TestCase):
     def setUp(self) -> None:
         self.cfg = ScoringConfig()
@@ -164,6 +244,46 @@ class TestScoreHour(unittest.TestCase):
         res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
         self.assertTrue(res["fog_locked"])
         self.assertTrue(res["fog_hard"])
+        self.assertEqual(res["status"], "NO_GO")
+
+    def test_isolated_gfs_gust_spike_allows_go(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(wind_kmh=14.0, gust_kmh=20.0, cloud_low_pct=10.0),
+            "icon_d2": _model_row(wind_kmh=14.0, gust_kmh=22.0, cloud_low_pct=10.0),
+            "ecmwf_ifs025": _model_row(wind_kmh=14.0, gust_kmh=24.0, cloud_low_pct=10.0),
+            "gfs_seamless": _model_row(wind_kmh=16.0, gust_kmh=40.0, cloud_low_pct=10.0),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["gfs_gust_ignored"])
+        self.assertEqual(res["gust_rule"], "meso_gust_guard_gfs_ignored")
+        self.assertEqual(res["max_gust_kmh"], 24.0)
+        self.assertEqual(res["raw_max_gust_kmh"], 40.0)
+        self.assertEqual(res["status"], "GO")
+
+    def test_isolated_gfs_and_ecmwf_do_not_breach_consensus_when_meso_calm(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(wind_kmh=13.0, gust_kmh=23.0, cloud_low_pct=10.0),
+            "icon_d2": _model_row(wind_kmh=15.0, gust_kmh=25.9, cloud_low_pct=10.0),
+            "ecmwf_ifs025": _model_row(wind_kmh=16.0, gust_kmh=32.4, cloud_low_pct=10.0),
+            "gfs_seamless": _model_row(wind_kmh=20.0, gust_kmh=37.1, cloud_low_pct=10.0),
+        }
+        res = score_hour("11:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["gfs_gust_ignored"])
+        self.assertFalse(res["gust_consensus_breach"])
+        self.assertEqual(res["max_gust_kmh"], 32.4)
+        self.assertEqual(res["raw_max_gust_kmh"], 37.1)
+        self.assertEqual(res["status"], "MARGINAL")
+
+    def test_confirmed_hard_gust_forces_no_go(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(wind_kmh=15.0, gust_kmh=28.0, cloud_low_pct=10.0),
+            "icon_d2": _model_row(wind_kmh=18.0, gust_kmh=34.0, cloud_low_pct=10.0),
+            "ecmwf_ifs025": _model_row(wind_kmh=16.0, gust_kmh=33.0, cloud_low_pct=10.0),
+            "gfs_seamless": _model_row(wind_kmh=19.0, gust_kmh=38.0, cloud_low_pct=10.0),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertFalse(res["gfs_gust_ignored"])
+        self.assertTrue(res["gust_consensus_breach"])
         self.assertEqual(res["status"], "NO_GO")
 
 
