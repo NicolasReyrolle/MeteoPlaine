@@ -69,9 +69,16 @@ def _validate_sites_path(sites_path: Path, allowed_dir: Path) -> Path:
     resolved = sites_path.resolve()
     allowed = allowed_dir.resolve()
     if not resolved.is_relative_to(allowed):
-        raise ValueError(
-            f"--sites-file must be inside {allowed} (got {resolved})"
-        )
+        raise ValueError(f"--sites-file must be inside {allowed} (got {resolved})")
+    return resolved
+
+
+def validate_cwd_path(path: Path, flag: str) -> Path:
+    """Resolve path and reject traversal outside the current working directory."""
+    resolved = path.resolve()
+    cwd = Path.cwd().resolve()
+    if not resolved.is_relative_to(cwd):
+        raise ValueError(f"{flag} must be inside the working directory {cwd} (got {resolved})")
     return resolved
 
 
@@ -474,7 +481,9 @@ def main() -> None:
     if args.max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= args.max_drive]
 
-    output_path = args.output or Path(f"meteo_plaine_{args.date}.json")
+    output_path = validate_cwd_path(
+        args.output or Path(f"meteo_plaine_{args.date}.json"), "--output"
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     site_entries, batch_count, error_count = fetch_all_forecasts(

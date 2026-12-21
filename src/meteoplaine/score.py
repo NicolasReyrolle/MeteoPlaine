@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from meteoplaine.fetch import validate_cwd_path
+
 MESO_MODELS = {"meteofrance_arome_france", "icon_d2"}
 EXPECTED_MODELS = (
     "meteofrance_arome_france",
@@ -885,12 +887,14 @@ def main() -> None:
         include_soup_only=args.include_soup_only,
     )
 
-    payload = json.loads(args.input_json.read_text(encoding="utf-8"))
+    input_json = validate_cwd_path(args.input_json, "input_json")
+    payload = json.loads(input_json.read_text(encoding="utf-8"))
     scored = score_dataset(payload, cfg)
 
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8")
+        output_path = validate_cwd_path(args.output, "--output")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8")
 
     from meteoplaine._output import print_recommendations, print_verbose  # noqa: PLC0415
     if args.verbose:

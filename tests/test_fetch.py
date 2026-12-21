@@ -24,6 +24,7 @@ from meteoplaine.fetch import (  # noqa: E402
     _validate_sites_path,
     fetch_all_forecasts,
     fetch_batch_model,
+    validate_cwd_path,
 )
 
 
@@ -79,6 +80,23 @@ def _http_error(code: int, headers: dict[str, str] | None = None) -> urllib.erro
         msg,
         io.BytesIO(b""),
     )
+
+
+class TestValidateCwdPath(unittest.TestCase):
+    def test_path_inside_cwd_is_accepted(self) -> None:
+        cwd = Path.cwd()
+        path = cwd / "meteo_plaine_2026-12-20.json"
+        result = validate_cwd_path(path, "--output")
+        self.assertEqual(result, path.resolve())
+
+    def test_traversal_outside_cwd_is_rejected(self) -> None:
+        traversal = Path.cwd() / ".." / ".." / "etc" / "passwd"
+        with self.assertRaises(ValueError):
+            validate_cwd_path(traversal, "--output")
+
+    def test_absolute_path_outside_cwd_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_cwd_path(Path("/tmp/evil.json"), "input_json")
 
 
 class TestValidateSitesPath(unittest.TestCase):
