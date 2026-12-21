@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install ".[dev]" -r requirements-dev.txt --no-build-isolation
+        run: pip install . -r requirements-dev.txt --no-build-isolation
 
       - name: Lint
         run: ruff check src tests
