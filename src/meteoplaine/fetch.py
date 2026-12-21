@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fetch hourly multi-model forecasts from Open-Meteo for plain paragliding sites."""
 
 from __future__ import annotations
@@ -14,9 +13,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 
@@ -62,7 +62,7 @@ def load_sites(sites_path: Path) -> list[dict[str, Any]]:
     with sites_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
     if not isinstance(data, list):
-        raise ValueError(f"Expected a JSON list in {sites_path}")
+        raise TypeError(f"Expected a JSON list in {sites_path}")
     return data
 
 
@@ -71,7 +71,7 @@ def is_retryable_error(exc: Exception) -> bool:
     """Return True for transient network, SSL, timeout, rate-limit, or 5xx HTTP errors."""
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code == 429 or 500 <= exc.code < 600
-    if isinstance(
+    return isinstance(
         exc,
         (
             urllib.error.URLError,
@@ -80,9 +80,7 @@ def is_retryable_error(exc: Exception) -> bool:
             OSError,
             http.client.HTTPException,
         ),
-    ):
-        return True
-    return False
+    )
 
 
 def retry_delay_seconds(
@@ -214,7 +212,7 @@ def fetch_site_model(
             raise ValueError(f"Expected 1 payload for {site['name']}, got {len(payload)}")
         payload = payload[0]
     if not isinstance(payload, dict):
-        raise ValueError(f"Unexpected payload type for {site['name']}: {type(payload).__name__}")
+        raise TypeError(f"Unexpected payload type for {site['name']}: {type(payload).__name__}")
     if payload.get("error"):
         raise RuntimeError(str(payload.get("reason", "Open-Meteo API error")))
     return _parse_hourly_rows(payload, start_hour, end_hour)
@@ -252,7 +250,7 @@ def fetch_batch_model(
                     sleep_fn=sleep_fn,
                 )
             ]
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException) as exc:
             return [{"error": str(exc)}]
 
     url = build_forecast_url(sites, model, target_date)
@@ -278,7 +276,7 @@ def fetch_batch_model(
             else:
                 results.append(_parse_hourly_rows(item, start_hour, end_hour))
         return results
-    except Exception:
+    except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException):
         # Isolate failing coordinates or recover partial data when a batch request fails.
         fallback_results: list[list[dict[str, Any]] | dict[str, str]] = []
         for site in sites:
@@ -297,7 +295,7 @@ def fetch_batch_model(
                         sleep_fn=sleep_fn,
                     )
                 )
-            except Exception as site_exc:
+            except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException) as site_exc:
                 fallback_results.append({"error": str(site_exc)})
         return fallback_results
 
