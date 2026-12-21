@@ -39,7 +39,7 @@ jobs:
         run: ruff check src tests
 
       - name: Test with coverage
-        run: pytest --cov=meteoplaine --cov-report=xml:coverage.xml
+        run: pytest --cov=meteoplaine --cov-report=xml:coverage.xml --cov-config=pyproject.toml
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16  # v8.5.1
