@@ -21,6 +21,7 @@ dev = [
 [project.scripts]
 meteoplaine-fetch = "meteoplaine.fetch:main"
 meteoplaine-score = "meteoplaine.score:main"
+meteoplaine-run = "meteoplaine.run:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
