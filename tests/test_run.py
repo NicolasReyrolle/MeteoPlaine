@@ -25,7 +25,7 @@ class TestIsStale(unittest.TestCase):
     def test_missing_file_is_stale(self) -> None:
         self.assertTrue(is_stale(Path("nonexistent_file_xyz.json"), 3.0))
 
-    def test_fresh_file_is_not_stale(self, tmp_path: Path = None) -> None:  # type: ignore[assignment]
+    def test_fresh_file_is_not_stale(self) -> None:
         import tempfile
 
         with tempfile.NamedTemporaryFile(delete=False, suffix=".json") as f:
@@ -78,7 +78,7 @@ def _fake_fetch_all(
     end: int,
     **kwargs: Any,
 ) -> tuple[list[dict[str, Any]], int, int]:
-    entries = [{"name": s["name"], "forecasts": {}} for s in sites]
+    entries: list[dict[str, Any]] = [{"name": s["name"], "forecasts": {}} for s in sites]
     return entries, 1, 0
 
 
