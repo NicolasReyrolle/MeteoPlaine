@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from meteoplaine.fetch import validate_cwd_path
+from meteoplaine._pathguard import validate_cwd_path
 
 MESO_MODELS = {"meteofrance_arome_france", "icon_d2"}
 EXPECTED_MODELS = (

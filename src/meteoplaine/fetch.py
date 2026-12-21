@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Callable
 
+from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
+
 MODELS = [
     "meteofrance_arome_france",
     "icon_d2",
@@ -64,25 +66,8 @@ def load_sites(sites_path: Path) -> list[dict[str, Any]]:
     return data
 
 
-def _validate_sites_path(sites_path: Path, allowed_dir: Path) -> Path:
-    """Resolve sites_path and reject traversal outside allowed_dir."""
-    resolved = sites_path.resolve()
-    allowed = allowed_dir.resolve()
-    if not resolved.is_relative_to(allowed):
-        raise ValueError(f"--sites-file must be inside {allowed} (got {resolved})")
-    return resolved
 
-
-def validate_cwd_path(path: Path, flag: str) -> Path:
-    """Resolve path and reject traversal outside the current working directory."""
-    resolved = path.resolve()
-    cwd = Path.cwd().resolve()
-    if not resolved.is_relative_to(cwd):
-        raise ValueError(f"{flag} must be inside the working directory {cwd} (got {resolved})")
-    return resolved
-
-
-def _is_retryable_error(exc: Exception) -> bool:
+def is_retryable_error(exc: Exception) -> bool:
     """Return True for transient network, SSL, timeout, rate-limit, or 5xx HTTP errors."""
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code == 429 or 500 <= exc.code < 600
@@ -100,7 +85,7 @@ def _is_retryable_error(exc: Exception) -> bool:
     return False
 
 
-def _retry_delay_seconds(
+def retry_delay_seconds(
     attempt: int,
     exc: Exception,
     backoff_base: float,
@@ -121,7 +106,7 @@ def _retry_delay_seconds(
     return min(base_delay + jitter, MAX_BACKOFF_S)
 
 
-def _request_json_with_retry(
+def request_json_with_retry(
     url: str,
     *,
     timeout: float = DEFAULT_TIMEOUT_S,
@@ -140,9 +125,9 @@ def _request_json_with_retry(
                 return json.loads(resp.read().decode("utf-8"))
         except Exception as exc:
             last_exc = exc
-            if attempt >= attempts - 1 or not _is_retryable_error(exc):
+            if attempt >= attempts - 1 or not is_retryable_error(exc):
                 raise
-            delay = _retry_delay_seconds(attempt, exc, backoff)
+            delay = retry_delay_seconds(attempt, exc, backoff)
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
             sleep_fn(delay)
@@ -186,7 +171,7 @@ def _parse_hourly_rows(
     return rows
 
 
-def _build_forecast_url(sites: list[dict[str, Any]], model: str, target_date: str) -> str:
+def build_forecast_url(sites: list[dict[str, Any]], model: str, target_date: str) -> str:
     """Build an Open-Meteo forecast URL for one or more sites and a single model."""
     params = {
         "latitude": ",".join(str(site["lat"]) for site in sites),
@@ -215,8 +200,8 @@ def fetch_site_model(
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[dict[str, Any]]:
     """Fetch hourly weather data for a single site and model filtered to target_date."""
-    url = _build_forecast_url([site], model, target_date)
-    payload = _request_json_with_retry(
+    url = build_forecast_url([site], model, target_date)
+    payload = request_json_with_retry(
         url,
         timeout=timeout,
         retries=retries,
@@ -270,9 +255,9 @@ def fetch_batch_model(
         except Exception as exc:
             return [{"error": str(exc)}]
 
-    url = _build_forecast_url(sites, model, target_date)
+    url = build_forecast_url(sites, model, target_date)
     try:
-        payload = _request_json_with_retry(
+        payload = request_json_with_retry(
             url,
             timeout=timeout,
             retries=retries,
@@ -476,7 +461,7 @@ def main() -> None:
     if args.backoff < 0:
         parser.error("--backoff must be >= 0")
 
-    sites_path = _validate_sites_path(args.sites_file, DEFAULT_SITES_PATH.parent)
+    sites_path = validate_confined_path(args.sites_file, DEFAULT_SITES_PATH.parent, "--sites-file")
     sites = load_sites(sites_path)
     if args.max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= args.max_drive]
