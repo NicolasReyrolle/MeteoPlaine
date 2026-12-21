@@ -33,7 +33,7 @@ jobs:
           restore-keys: "${{ runner.os }}-sonar"
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt --only-binary :all:
+        run: pip install -r requirements-dev.txt --only-binary ":all:"
 
       - name: Install package
         run: pip install . --no-index --no-deps --no-build-isolation
