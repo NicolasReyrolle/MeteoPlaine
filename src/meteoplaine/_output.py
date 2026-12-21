@@ -1,0 +1,170 @@
+"""Console output helpers: verbose hour-by-hour and ranked recommendations."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from meteoplaine.score import ScoringConfig, summarize_site
+
+
+def _hour_tags(h: dict[str, Any]) -> str:
+    parts = [
+        " LIM" if h.get("ceiling_limit") else "",
+        " OFF" if h.get("meso_both_off_sector") else "",
+        " GFS_G_IGN" if h.get("gfs_gust_ignored") else "",
+    ]
+    return "".join(parts)
+
+
+def print_verbose(scored: dict[str, Any]) -> None:
+    """Print detailed hour-by-hour breakdown for all sites."""
+    for site in scored["sites"]:
+        tag = "" if site["official"] else " [NON-OFFICIEL]"
+        err_tag = f" [ERR:{','.join(site['failed_models'])}]" if site.get("failed_models") else ""
+        conf_tag = " [LOW_CONF]" if site.get("low_confidence") else ""
+        print(
+            f"{site['name']}{tag}{err_tag}{conf_tag}: feas_max={site['best_feasibility_score']} "
+            f"aero_max={site['best_aerology_score']} combined_max={site['best_combined_score']} "
+            f"fog_lock={site['any_fog_lock']}"
+        )
+        for h in site["hours"]:
+            print(
+                f"  {h['hour']} -> {h['status']:8s}{_hour_tags(h)} feas={h['feasibility_score']:5.1f} "
+                f"aero={h['aerology_score']:5.1f} dir={h['dir_score']:5.1f} vis={h['visibility_score']:5.1f} "
+                f"comb={h['combined_score']:5.1f} gust_max={h['max_gust_kmh']:4.1f} "
+                f"gust_med={h['median_gust_kmh']:4.1f} "
+                f"disp={h['dispersion_penalty']:.2f} cloud_eff={h['cloud_low_eff_pct']:5.1f}% "
+                f"trans={h['transition_established']}"
+            )
+
+
+def _site_tags(site: dict[str, Any], summary: dict[str, Any]) -> str:
+    tags: list[str] = []
+    if not site["official"]:
+        tags.append("NON-OFFICIEL")
+    if site["xc_star"]:
+        tags.append("XC*")
+    if not summary["has_clear_window"] and summary["has_ceiling_limit"]:
+        tags.append("PLAFOND_LIMITE")
+    if site.get("failed_models"):
+        tags.append(f"ERR:{','.join(site['failed_models'])}")
+    return f" [{' | '.join(tags)}]" if tags else ""
+
+
+def _window_suffix(w: dict[str, Any]) -> str:
+    if w.get("ceiling_limit") and w["fog_locked"]:
+        return " (plafond limite)"
+    if w["fog_locked"]:
+        return " (brouillard)"
+    return ""
+
+
+def _sort_key(item: tuple[dict[str, Any], dict[str, Any]]) -> tuple:
+    site, summary = item
+    return (
+        summary["best_priority"],
+        int(summary["has_clear_window"]),
+        summary["best_feas"],
+        summary["best_comb"],
+        summary["best_aero"],
+        -int(site.get("drive_min", 999)),
+    )
+
+
+def _classify_site(
+    site: dict[str, Any],
+    summary: dict[str, Any],
+) -> str:
+    if site.get("low_confidence"):
+        return "low_conf"
+    if not summary["flyable"]:
+        return "skipped"
+    if summary["has_clear_window"] and summary["has_sustained_clear_window"]:
+        return "recommended"
+    if summary["has_clear_window"]:
+        return "isolated_clear"
+    return "fog_only"
+
+
+def _print_recommended(recommended: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    if not recommended:
+        print("Aucun site hors brouillard ou plafond limite sur la fenetre.")
+        return
+    for rank, (site, summary) in enumerate(recommended, start=1):
+        win_parts = [
+            f"{w['label']} {w['best_status']}{_window_suffix(w)}" for w in summary["windows"]
+        ]
+        print(
+            f"{rank:2d}. {site['name']}{_site_tags(site, summary)} ({site['drive_min']} min) "
+            f"-> {summary['best_status']} | feas={summary['best_feas']:.1f} "
+            f"comb={summary['best_comb']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print(f"\nCreneaux isoles / a confirmer ({len(items)}) :")
+    for site, summary in items:
+        win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        print(
+            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_fog_only(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print(f"\nSous plafond / brouillard uniquement ({len(items)}) :")
+    for site, summary in items:
+        win_parts = [f"{w['label']}" for w in summary["windows"]]
+        print(
+            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_low_conf(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print("\nDonnees incompletes (non classes) :")
+    for site, summary in items:
+        errs = ",".join(site.get("failed_models", []))
+        status = summary["best_status"] if summary["flyable"] else "NO_GO"
+        print(f"  - {site['name']} [LOW_CONF | err:{errs}] -> {status}")
+
+
+def _skipped_label(site: dict[str, Any]) -> str:
+    label = site["name"]
+    if site.get("failed_models"):
+        label = f"{label} [err:{','.join(site['failed_models'])}]"
+    return label
+
+
+def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
+    """Print ranked recommendations, isolated clear windows, fog-only sites, low-confidence, and skipped."""
+    buckets: dict[str, list] = {
+        "recommended": [],
+        "isolated_clear": [],
+        "fog_only": [],
+        "low_conf": [],
+        "skipped": [],
+    }
+
+    for site in scored["sites"]:
+        summary = summarize_site(site, cfg=cfg)
+        key = _classify_site(site, summary)
+        value = _skipped_label(site) if key == "skipped" else (site, summary)
+        buckets[key].append(value)
+
+    for key in ("recommended", "isolated_clear", "fog_only"):
+        buckets[key].sort(key=_sort_key, reverse=True)
+
+    print(f"=== Recommandations {scored['date']} ({scored['window']}) ===")
+    _print_recommended(buckets["recommended"])
+    if buckets["isolated_clear"]:
+        _print_isolated_clear(buckets["isolated_clear"])
+    if buckets["fog_only"]:
+        _print_fog_only(buckets["fog_only"])
+    if buckets["low_conf"]:
+        _print_low_conf(buckets["low_conf"])
+    if buckets["skipped"]:
+        print(f"\nNon recommandes ({len(buckets['skipped'])}) : {', '.join(buckets['skipped'])}")
