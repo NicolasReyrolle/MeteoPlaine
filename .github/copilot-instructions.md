@@ -1,0 +1,51 @@
+# MeteoPlaine - AI Coding Agent Instructions
+
+## Rule precedence
+
+Order: safety and platform policy > explicit user request > this file and `.github/instructions/` > general style preferences. For same-level conflicts or ambiguous requests, choose the simplest option and state the assumption.
+
+## Project overview
+
+**Purpose**: CLI tool that fetches multi-model hourly weather forecasts from Open-Meteo and scores 28 paragliding flatland/gentle-relief sites (France, Germany, Luxembourg, Belgium) to produce a daily ranked recommendation.
+
+**Core modules**:
+
+- `src/meteoplaine/fetch.py` - CLI entry point `meteoplaine-fetch`; concurrent batched HTTP fetching with retry/backoff; outputs `meteo_plaine_<date>.json`
+- `src/meteoplaine/score.py` - CLI entry point `meteoplaine-score`; `ScoringConfig` frozen dataclass; pure scoring functions (`sector_score`, `wind_score`, `effective_low_cloud`, `effective_gusts`, `score_hour`); aggregation (`score_dataset`, `summarize_site`)
+- `src/meteoplaine/_output.py` - presentation layer (`print_verbose`, `print_recommendations`); no scoring logic
+- `sites-parapente.json` - catalogue of 28 sites (name, lat, lon, sectors, drive_min, …)
+- `tests/test_fetch.py` - unit tests: URL building, retry classification, batch/fallback, concurrency ordering
+- `tests/test_score.py` - unit tests: sector geometry, wind scoring, fog/gust logic, hour scoring, window merging
+- `tests/test_flight_journal.py` - offline regression tests replaying `score_dataset` against frozen snapshots in `tests/fixtures/flights/`
+- `tests/test_integration_live.py` - optional live network test (skipped unless `RUN_LIVE_TESTS=1`)
+- `pyproject.toml` - build, CLI scripts, ruff (`line-length=100`, `target-version="py311"`), pytest config
+
+**Data flow**: `meteoplaine-fetch --date YYYY-MM-DD` → concurrent Open-Meteo batch requests → `meteo_plaine_<date>.json` → `meteoplaine-score <file>` → ranked site recommendations on stdout.
+
+## Development commands
+
+- Setup (Windows): `.\.venv\Scripts\Activate.ps1`
+- Fetch forecasts: `meteoplaine-fetch --date 2026-12-20` (or `PYTHONPATH=src python -m meteoplaine.fetch --date 2026-12-20`)
+- Score: `meteoplaine-score meteo_plaine_2026-12-20.json --verbose`
+- Tests: `pytest` or `python -m unittest discover -s tests -v`
+- Live integration test: `RUN_LIVE_TESTS=1 pytest tests/test_integration_live.py -v`
+- Quality: `ruff format <files>`, `ruff check <files>` (scope rules: `instructions/coding-workflow.instructions.md`)
+- If a required command cannot run in the current environment (e.g. Windows venv activation on another OS, or a missing dependency), do not claim the check passed. Name the skipped command and the reason in the response, and list it as a follow-up.
+
+## Topic-specific instructions
+
+More detailed, path-scoped rules live under `.github/instructions/` and are auto-attached when editing matching files:
+
+- [parsing-security.instructions.md](instructions/parsing-security.instructions.md) - `src/meteoplaine/**` (JSON/Open-Meteo data handling, numeric safety)
+- [testing.instructions.md](instructions/testing.instructions.md) - `tests/**` (injection pattern, frozen snapshots, float comparisons)
+- [commit-messages.instructions.md](instructions/commit-messages.instructions.md) - Conventional Commits policy
+- [coding-workflow.instructions.md](instructions/coding-workflow.instructions.md) - `src/**`, `tests/**` (before/during/after coding, size and complexity limits, `ScoringConfig` placement, validation scope)
+
+## Definition of done
+
+A task is complete when all of the following are true:
+
+1. Requested behavior is implemented.
+2. Changed files are `ruff check` clean (configured in `pyproject.toml`), or existing unrelated issues are explicitly called out. Do not introduce new warnings in touched code.
+3. Relevant tests pass.
+4. Any new assumptions, trade-offs, or follow-ups are clearly reported.
