@@ -896,7 +896,7 @@ def main() -> None:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    from meteoplaine._output import print_recommendations, print_verbose  # noqa: PLC0415
+    from meteoplaine._output import print_recommendations, print_verbose
     if args.verbose:
         print_verbose(scored)
     else:

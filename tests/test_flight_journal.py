@@ -11,7 +11,7 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from meteoplaine.score import ScoringConfig, score_dataset, summarize_site  # noqa: E402
+from meteoplaine.score import ScoringConfig, score_dataset, summarize_site
 
 FLIGHTS_DIR = Path(__file__).resolve().parent / "fixtures" / "flights"
 JOURNAL_PATH = FLIGHTS_DIR / "journal.json"
