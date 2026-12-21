@@ -102,6 +102,43 @@ def _print_recommended(recommended: list[tuple[dict[str, Any], dict[str, Any]]])
         )
 
 
+def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print(f"\nCreneaux isoles / a confirmer ({len(items)}) :")
+    for site, summary in items:
+        win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        print(
+            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_fog_only(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print(f"\nSous plafond / brouillard uniquement ({len(items)}) :")
+    for site, summary in items:
+        win_parts = [f"{w['label']}" for w in summary["windows"]]
+        print(
+            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_low_conf(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print("\nDonnees incompletes (non classes) :")
+    for site, summary in items:
+        errs = ",".join(site.get("failed_models", []))
+        status = summary["best_status"] if summary["flyable"] else "NO_GO"
+        print(f"  - {site['name']} [LOW_CONF | err:{errs}] -> {status}")
+
+
+def _skipped_label(site: dict[str, Any]) -> str:
+    label = site["name"]
+    if site.get("failed_models"):
+        label = f"{label} [err:{','.join(site['failed_models'])}]"
+    return label
+
+
 def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
     """Print ranked recommendations, isolated clear windows, fog-only sites, low-confidence, and skipped."""
     buckets: dict[str, list] = {
@@ -115,46 +152,19 @@ def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
     for site in scored["sites"]:
         summary = summarize_site(site, cfg=cfg)
         key = _classify_site(site, summary)
-        if key == "skipped":
-            label = site["name"]
-            if site.get("failed_models"):
-                label = f"{label} [err:{','.join(site['failed_models'])}]"
-            buckets["skipped"].append(label)
-        else:
-            buckets[key].append((site, summary))
+        value = _skipped_label(site) if key == "skipped" else (site, summary)
+        buckets[key].append(value)
 
     for key in ("recommended", "isolated_clear", "fog_only"):
         buckets[key].sort(key=_sort_key, reverse=True)
 
     print(f"=== Recommandations {scored['date']} ({scored['window']}) ===")
     _print_recommended(buckets["recommended"])
-
     if buckets["isolated_clear"]:
-        print(f"\nCreneaux isoles / a confirmer ({len(buckets['isolated_clear'])}) :")
-        for site, summary in buckets["isolated_clear"]:
-            win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
-            print(
-                f"  - {site['name']} ({site['drive_min']} min) | "
-                f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
-                f"{' ; '.join(win_parts)}"
-            )
-
+        _print_isolated_clear(buckets["isolated_clear"])
     if buckets["fog_only"]:
-        print(f"\nSous plafond / brouillard uniquement ({len(buckets['fog_only'])}) :")
-        for site, summary in buckets["fog_only"]:
-            win_parts = [f"{w['label']}" for w in summary["windows"]]
-            print(
-                f"  - {site['name']} ({site['drive_min']} min) | "
-                f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
-                f"{' ; '.join(win_parts)}"
-            )
-
+        _print_fog_only(buckets["fog_only"])
     if buckets["low_conf"]:
-        print("\nDonnees incompletes (non classes) :")
-        for site, summary in buckets["low_conf"]:
-            errs = ",".join(site.get("failed_models", []))
-            status = summary["best_status"] if summary["flyable"] else "NO_GO"
-            print(f"  - {site['name']} [LOW_CONF | err:{errs}] -> {status}")
-
+        _print_low_conf(buckets["low_conf"])
     if buckets["skipped"]:
         print(f"\nNon recommandes ({len(buckets['skipped'])}) : {', '.join(buckets['skipped'])}")
