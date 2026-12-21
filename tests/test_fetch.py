@@ -21,6 +21,7 @@ from meteoplaine.fetch import (  # noqa: E402
     _is_retryable_error,
     _request_json_with_retry,
     _retry_delay_seconds,
+    _validate_sites_path,
     fetch_all_forecasts,
     fetch_batch_model,
 )
@@ -78,6 +79,28 @@ def _http_error(code: int, headers: dict[str, str] | None = None) -> urllib.erro
         msg,
         io.BytesIO(b""),
     )
+
+
+class TestValidateSitesPath(unittest.TestCase):
+    def test_path_inside_allowed_dir_is_accepted(self) -> None:
+        allowed = Path("/tmp/sites")
+        path = Path("/tmp/sites/sites-parapente.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        result = _validate_sites_path(path, allowed)
+        self.assertEqual(result, path.resolve())
+
+    def test_traversal_outside_allowed_dir_is_rejected(self) -> None:
+        allowed = Path("/tmp/sites")
+        traversal = Path("/tmp/sites/../../../etc/passwd")
+        with self.assertRaises(ValueError, msg="path traversal must be rejected"):
+            _validate_sites_path(traversal, allowed)
+
+    def test_sibling_directory_is_rejected(self) -> None:
+        allowed = Path("/tmp/sites")
+        sibling = Path("/tmp/other/sites-parapente.json")
+        with self.assertRaises(ValueError):
+            _validate_sites_path(sibling, allowed)
 
 
 class TestUrlAndRetryHelpers(unittest.TestCase):

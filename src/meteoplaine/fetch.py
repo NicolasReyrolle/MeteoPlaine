@@ -64,6 +64,17 @@ def load_sites(sites_path: Path) -> list[dict[str, Any]]:
     return data
 
 
+def _validate_sites_path(sites_path: Path, allowed_dir: Path) -> Path:
+    """Resolve sites_path and reject traversal outside allowed_dir."""
+    resolved = sites_path.resolve()
+    allowed = allowed_dir.resolve()
+    if not resolved.is_relative_to(allowed):
+        raise ValueError(
+            f"--sites-file must be inside {allowed} (got {resolved})"
+        )
+    return resolved
+
+
 def _is_retryable_error(exc: Exception) -> bool:
     """Return True for transient network, SSL, timeout, rate-limit, or 5xx HTTP errors."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -458,7 +469,8 @@ def main() -> None:
     if args.backoff < 0:
         parser.error("--backoff must be >= 0")
 
-    sites = load_sites(args.sites_file)
+    sites_path = _validate_sites_path(args.sites_file, DEFAULT_SITES_PATH.parent)
+    sites = load_sites(sites_path)
     if args.max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= args.max_drive]
 
