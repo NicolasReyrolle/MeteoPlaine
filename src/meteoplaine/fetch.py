@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Fetch hourly multi-model forecasts from Open-Meteo for plain paragliding sites."""
 
 from __future__ import annotations

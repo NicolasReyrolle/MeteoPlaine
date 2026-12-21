@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Score hourly multi-model plain paragliding forecasts with strict fog, gust, direction, and coverage guards."""
 
 from __future__ import annotations
