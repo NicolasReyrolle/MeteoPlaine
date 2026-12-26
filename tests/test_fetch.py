@@ -18,10 +18,12 @@ if str(SRC_DIR) not in sys.path:
 
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 from meteoplaine.fetch import (
+    DEFAULT_SITES_PATH,
     build_forecast_url,
     fetch_all_forecasts,
     fetch_batch_model,
     is_retryable_error,
+    load_sites,
     request_json_with_retry,
     retry_delay_seconds,
 )
@@ -332,6 +334,33 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         self.assertEqual([e["name"] for e in entries], ["S1", "S2", "S3"])
         self.assertAlmostEqual(entries[0]["forecasts"]["icon_d2"][0]["wind_kmh"], 10.1)
         self.assertAlmostEqual(entries[2]["forecasts"]["gfs_seamless"][0]["wind_kmh"], 20.3)
+
+    def test_fetch_all_forecasts_propagates_elevation_m(self) -> None:
+        sites = [{**_site("S1", 49.1, 6.1), "elevation_m": 420}]
+
+        def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
+            return _FakeResponse(_open_meteo_payload(10.0))
+
+        entries, _, error_count = fetch_all_forecasts(
+            sites,
+            ["icon_d2"],
+            "2026-12-20",
+            10,
+            10,
+            urlopen_fn=fake_urlopen,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(error_count, 0)
+        self.assertEqual(entries[0]["elevation_m"], 420)
+
+    def test_default_sites_file_has_valid_elevation_m(self) -> None:
+        sites = load_sites(DEFAULT_SITES_PATH)
+        self.assertEqual(len(sites), 28)
+        for site in sites:
+            elev = site.get("elevation_m")
+            self.assertIsInstance(elev, int, f"Missing/invalid elevation_m for {site['name']}")
+            self.assertNotIsInstance(elev, bool, f"Invalid bool elevation_m for {site['name']}")
+            self.assertGreater(elev, 0, f"Non-positive elevation_m for {site['name']}")
 
 
 if __name__ == "__main__":
