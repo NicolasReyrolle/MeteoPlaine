@@ -6,6 +6,9 @@ from typing import Any
 
 from meteoplaine.score import ScoringConfig, summarize_site
 
+NO_MESO_TAG = "CONFIANCE_REDUITE | SANS_MESO"
+NO_MESO_BADGE = f" [{NO_MESO_TAG}]"
+
 
 def _hour_tags(h: dict[str, Any]) -> str:
     parts = [
@@ -27,9 +30,7 @@ def print_verbose(scored: dict[str, Any]) -> None:
             if site.get("unavailable_models")
             else ""
         )
-        reduced_tag = (
-            " [CONFIANCE_REDUITE | SANS_MESO]" if site.get("no_meso_models") else ""
-        )
+        reduced_tag = NO_MESO_BADGE if site.get("no_meso_models") else ""
         conf_tag = " [LOW_CONF]" if site.get("low_confidence") else ""
         print(
             f"{site['name']}{tag}{err_tag}{unavail_tag}{reduced_tag}{conf_tag}: "
@@ -70,7 +71,7 @@ def _site_tags(site: dict[str, Any], summary: dict[str, Any]) -> str:
     if site["xc_star"]:
         tags.append("XC*")
     if site.get("no_meso_models"):
-        tags.append("CONFIANCE_REDUITE | SANS_MESO")
+        tags.append(NO_MESO_TAG)
     if not summary["has_clear_window"] and summary["has_ceiling_limit"]:
         tags.append("PLAFOND_LIMITE")
     if site.get("failed_models"):
@@ -133,7 +134,7 @@ def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) ->
     print(f"\nCreneaux isoles / a confirmer ({len(items)}) :")
     for site, summary in items:
         win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
-        badge = " [CONFIANCE_REDUITE | SANS_MESO]" if site.get("no_meso_models") else ""
+        badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
             f"  - {site['name']}{badge} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
@@ -145,7 +146,7 @@ def _print_fog_only(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
     print(f"\nSous plafond / brouillard uniquement ({len(items)}) :")
     for site, summary in items:
         win_parts = [f"{w['label']}" for w in summary["windows"]]
-        badge = " [CONFIANCE_REDUITE | SANS_MESO]" if site.get("no_meso_models") else ""
+        badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
             f"  - {site['name']}{badge} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
