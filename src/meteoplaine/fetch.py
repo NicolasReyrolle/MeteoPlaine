@@ -66,7 +66,6 @@ def load_sites(sites_path: Path) -> list[dict[str, Any]]:
     return data
 
 
-
 def is_retryable_error(exc: Exception) -> bool:
     """Return True for transient network, SSL, timeout, rate-limit, or 5xx HTTP errors."""
     if isinstance(exc, urllib.error.HTTPError):
@@ -250,7 +249,13 @@ def fetch_batch_model(
                     sleep_fn=sleep_fn,
                 )
             ]
-        except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException) as exc:
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            urllib.error.URLError,
+            http.client.HTTPException,
+        ) as exc:
             return [{"error": str(exc)}]
 
     url = build_forecast_url(sites, model, target_date)
@@ -295,7 +300,13 @@ def fetch_batch_model(
                         sleep_fn=sleep_fn,
                     )
                 )
-            except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException) as site_exc:
+            except (
+                OSError,
+                ValueError,
+                RuntimeError,
+                urllib.error.URLError,
+                http.client.HTTPException,
+            ) as site_exc:
                 fallback_results.append({"error": str(site_exc)})
         return fallback_results
 
@@ -370,8 +381,7 @@ def fetch_all_forecasts(
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
         future_map = {
-            executor.submit(_run_task, model, idxs): (model, idxs)
-            for model, idxs in tasks
+            executor.submit(_run_task, model, idxs): (model, idxs) for model, idxs in tasks
         }
         for future in as_completed(future_map):
             model, idxs = future_map[future]
@@ -489,9 +499,7 @@ def main() -> None:
         "sites": site_entries,
     }
 
-    output_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(
         f"Saved {len(site_entries)} sites forecast to {output_path} "
         f"({batch_count} batches, {error_count} errors)"

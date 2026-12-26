@@ -250,7 +250,12 @@ def sector_score(
         best = max(best, raw * role_factor)
 
     wind = _clean_float(wind_kmh)
-    if wind is not None and wind < cfg.low_wind_dir_damping_kmh and min_dist <= 10.0 and best >= 50.0:
+    if (
+        wind is not None
+        and wind < cfg.low_wind_dir_damping_kmh
+        and min_dist <= 10.0
+        and best >= 50.0
+    ):
         damp = max(0.0, min(1.0, wind / max(cfg.low_wind_dir_damping_kmh, 1.0)))
         best = 70.0 * (1.0 - damp * 0.40) + best * (damp * 0.40)
 
@@ -343,9 +348,7 @@ def effective_gusts(
         and len(meso_gusts) >= cfg.gust_meso_confirm_min_models
     ):
         max_meso = max(meso_gusts)
-        unconfirmed_warn = (
-            gfs_gust > cfg.gust_warn_kmh and max_meso <= cfg.gust_warn_kmh
-        )
+        unconfirmed_warn = gfs_gust > cfg.gust_warn_kmh and max_meso <= cfg.gust_warn_kmh
         unconfirmed_hard = (
             gfs_gust > cfg.gust_consensus_threshold_kmh
             and max_meso <= cfg.gust_consensus_threshold_kmh
@@ -404,11 +407,7 @@ def is_transition_established(
             sum(prev_pbl_values) / len(prev_pbl_values) * 0.9
         )
 
-    established = (
-        len(strong_models) >= cfg.transition_min_models
-        and has_meso
-        and pbl_rising
-    )
+    established = len(strong_models) >= cfg.transition_min_models and has_meso and pbl_rising
     return established, len(strong_models), pbl_rising
 
 
@@ -474,9 +473,7 @@ def score_hour(
         if dir_val is None or not ref_sectors:
             return None
         return min(
-            circular_distance_to_sector(
-                dir_val, float(s["min_deg"]), float(s["max_deg"])
-            )
+            circular_distance_to_sector(dir_val, float(s["min_deg"]), float(s["max_deg"]))
             for s in ref_sectors
         )
 
@@ -486,8 +483,8 @@ def score_hour(
         if m in model_rows
         and (d := _min_primary_dist(_clean_float(model_rows[m].get("dir_deg")))) is not None
     ]
-    meso_both_off_sector = (
-        len(meso_dists) >= 2 and all(d > cfg.meso_off_primary_deg for d in meso_dists)
+    meso_both_off_sector = len(meso_dists) >= 2 and all(
+        d > cfg.meso_off_primary_deg for d in meso_dists
     )
 
     mean_wind_score = sum(wind_scores) / len(wind_scores) if wind_scores else 0.0
@@ -536,10 +533,7 @@ def score_hour(
 
     aerology_score = round(aerology_score, 1)
     vis_w = max(0.0, min(0.85, cfg.visibility_penalty_weight))
-    combined = (
-        aerology_score * (1.0 - vis_w)
-        + visibility_score * vis_w
-    ) * coverage_factor
+    combined = (aerology_score * (1.0 - vis_w) + visibility_score * vis_w) * coverage_factor
 
     if fog_locked:
         combined *= cfg.fog_combined_multiplier
@@ -724,13 +718,9 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         )
 
     scored_sites.sort(key=lambda s: s["best_feasibility_score"], reverse=True)
-    dataset_unavailable = sorted(
-        {m for s in scored_sites for m in s.get("unavailable_models", [])}
-    )
+    dataset_unavailable = sorted({m for s in scored_sites for m in s.get("unavailable_models", [])})
     dataset_no_meso = any(s.get("no_meso_models", False) for s in scored_sites)
-    dataset_reduced_conf = any(
-        s.get("reduced_confidence", False) for s in scored_sites
-    )
+    dataset_reduced_conf = any(s.get("reduced_confidence", False) for s in scored_sites)
     return {
         "date": data.get("date"),
         "window": data.get("window"),
@@ -783,7 +773,9 @@ def merge_flyable_windows(
             current["comb_scores"].append(h["combined_score"])
             current["feas_scores"].append(h["feasibility_score"])
             current["fog_locked"] = current["fog_locked"] or h["fog_locked"]
-            current["ceiling_limit"] = current["ceiling_limit"] or bool(h.get("ceiling_limit", False))
+            current["ceiling_limit"] = current["ceiling_limit"] or bool(
+                h.get("ceiling_limit", False)
+            )
             current["arome_missing"] = current["arome_missing"] or h["arome_missing"]
 
     if current is not None:
@@ -820,28 +812,24 @@ def summarize_site(site: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
     clear_hours = {
         h["hour"]
         for h in site["hours"]
-        if not h["fog_locked"]
-        and h["visibility_score"] >= 15.0
-        and h["cloud_low_eff_pct"] <= 80.0
+        if not h["fog_locked"] and h["visibility_score"] >= 15.0 and h["cloud_low_eff_pct"] <= 80.0
     }
     clear_windows = [
         w
         for w in windows
-        if any(
-            f"{hr:02d}:00" in clear_hours
-            for hr in range(int(w["start"][:2]), w["end_int"])
-        )
+        if any(f"{hr:02d}:00" in clear_hours for hr in range(int(w["start"][:2]), w["end_int"]))
     ]
-    clear_lengths = [
-        w["end_int"] - int(w["start"][:2])
-        for w in clear_windows
-    ]
+    clear_lengths = [w["end_int"] - int(w["start"][:2]) for w in clear_windows]
     max_clear_hours = max(clear_lengths, default=0)
     has_sustained_clear_window = max_clear_hours >= cfg.min_clear_window_hours
 
     ceiling_limit_windows = [w for w in windows if w.get("ceiling_limit")]
 
-    pool = clear_windows if clear_windows else (ceiling_limit_windows if ceiling_limit_windows else windows)
+    pool = (
+        clear_windows
+        if clear_windows
+        else (ceiling_limit_windows if ceiling_limit_windows else windows)
+    )
     best_win = max(
         pool,
         key=lambda w: (
@@ -950,6 +938,7 @@ def main() -> None:
         output_path.write_text(json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8")
 
     from meteoplaine._output import print_recommendations, print_verbose
+
     if args.verbose:
         print_verbose(scored)
     else:
