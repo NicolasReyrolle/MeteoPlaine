@@ -106,9 +106,7 @@ def _print_horizon_warning(scored: dict[str, Any]) -> None:
             f"aucun modele meso-echelle disponible{models_label}."
         )
     elif unavail:
-        print(
-            f"[INFO] Modeles hors horizon / sans donnees : {', '.join(unavail)}."
-        )
+        print(f"[INFO] Modeles hors horizon / sans donnees : {', '.join(unavail)}.")
 
 
 def _site_tags(site: dict[str, Any], summary: dict[str, Any]) -> str:

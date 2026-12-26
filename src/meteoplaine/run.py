@@ -50,9 +50,7 @@ def ensure_forecast(
     if max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= max_drive]
 
-    site_entries, batch_count, error_count = fetch_all_forecasts(
-        sites, MODELS, date, 10, 17
-    )
+    site_entries, batch_count, error_count = fetch_all_forecasts(sites, MODELS, date, 10, 17)
     result: dict[str, Any] = {
         "date": date,
         "window": "10h-17h",
@@ -61,9 +59,7 @@ def ensure_forecast(
     }
     forecasts_dir.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(
-        f"Saved {len(site_entries)} sites to {out} ({batch_count} batches, {error_count} errors)"
-    )
+    print(f"Saved {len(site_entries)} sites to {out} ({batch_count} batches, {error_count} errors)")
     return out
 
 
@@ -91,24 +87,18 @@ def main() -> None:
     parser.add_argument("--max-drive", type=int, default=None)
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--include-soup-only", action="store_true")
-    parser.add_argument(
-        "-o", "--output", type=Path, default=None, help="Export scored JSON"
-    )
+    parser.add_argument("-o", "--output", type=Path, default=None, help="Export scored JSON")
     args = parser.parse_args()
 
     forecasts_dir = validate_cwd_path(args.forecasts_dir, "--forecasts-dir")
 
     aliases = {"today": 0, "tomorrow": 1}
     if args.date in aliases:
-        date = (
-            datetime.date.today() + datetime.timedelta(days=aliases[args.date])
-        ).isoformat()
+        date = (datetime.date.today() + datetime.timedelta(days=aliases[args.date])).isoformat()
     else:
         date = args.date
 
-    forecast_file = ensure_forecast(
-        date, forecasts_dir, args.max_age, max_drive=args.max_drive
-    )
+    forecast_file = ensure_forecast(date, forecasts_dir, args.max_age, max_drive=args.max_drive)
 
     payload = json.loads(forecast_file.read_text(encoding="utf-8"))
     cfg = ScoringConfig(include_soup_only=args.include_soup_only)
@@ -117,9 +107,7 @@ def main() -> None:
     if args.output:
         output_path = validate_cwd_path(args.output, "--output")
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        output_path.write_text(json.dumps(scored, ensure_ascii=False, indent=2), encoding="utf-8")
 
     from meteoplaine._output import print_recommendations, print_verbose
 
