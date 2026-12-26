@@ -14,6 +14,14 @@ from typing import Any
 from meteoplaine._pathguard import validate_cwd_path
 
 MESO_MODELS = {"meteofrance_arome_france", "icon_d2"}
+WEATHER_FIELDS = (
+    "wind_kmh",
+    "gust_kmh",
+    "dir_deg",
+    "precip_mm",
+    "cloud_low_pct",
+    "pbl_m",
+)
 EXPECTED_MODELS = (
     "meteofrance_arome_france",
     "icon_d2",
@@ -115,6 +123,11 @@ def _clean_float(val: Any) -> float | None:
     if not math.isfinite(num):
         return None
     return num
+
+
+def _has_weather_data(row: dict[str, Any]) -> bool:
+    """Return True if at least one meteorological field in the row is a valid finite number."""
+    return any(_clean_float(row.get(field)) is not None for field in WEATHER_FIELDS)
 
 
 def normalize_deg(deg: float) -> float:
@@ -377,7 +390,8 @@ def is_transition_established(
         for m, row in model_rows.items()
         if (w := _clean_float(row.get("wind_kmh"))) is not None and w >= cfg.transition_wind_kmh
     ]
-    has_meso = any(m in MESO_MODELS for m in strong_models)
+    has_meso_available = any(m in MESO_MODELS for m in model_rows)
+    has_meso = (not has_meso_available) or any(m in MESO_MODELS for m in strong_models)
 
     curr_pbl = [
         p
@@ -422,15 +436,19 @@ def score_hour(
     low_confidence: bool,
     drive_min: Any,
     cfg: ScoringConfig,
+    unavailable_models: list[str] | None = None,
 ) -> dict[str, Any]:
     """Score a single forecast hour across available models."""
+    unavailable_unique = sorted(set(unavailable_models or []))
     wind_scores = [
         wind_score(row.get("wind_kmh"), row.get("gust_kmh"), cfg)
         for row in model_rows.values()
+        if _clean_float(row.get("wind_kmh")) is not None
     ]
     dir_scores = [
-        sector_score(_clean_float(row.get("dir_deg")), row.get("wind_kmh"), sectors, cfg)
+        sector_score(dir_val, row.get("wind_kmh"), sectors, cfg)
         for row in model_rows.values()
+        if (dir_val := _clean_float(row.get("dir_deg"))) is not None
     ]
     precips = [
         max(0.0, p)
@@ -503,8 +521,12 @@ def score_hour(
     if not established:
         aerology_score *= cfg.transition_aero_multiplier
 
-    arome_missing = "meteofrance_arome_france" in failed_models or (
-        "meteofrance_arome_france" not in model_rows
+    no_meso_models = not any(m in MESO_MODELS for m in model_rows)
+    reduced_confidence = no_meso_models
+    arome_missing = (
+        "meteofrance_arome_france" in failed_models
+        or "meteofrance_arome_france" in unavailable_unique
+        or "meteofrance_arome_france" not in model_rows
     )
     coverage_factor = 1.0 - (cfg.missing_arome_penalty if arome_missing else 0.0)
     if len(model_rows) <= 1:
@@ -548,7 +570,7 @@ def score_hour(
         and not low_confidence
         and combined >= 65.0
         and established
-        and not arome_missing
+        and (not arome_missing or no_meso_models)
         and max_gust <= cfg.gust_warn_kmh
     ):
         status = "GO"
@@ -565,7 +587,10 @@ def score_hour(
         "hour": hour,
         "models_used": sorted(model_rows.keys()),
         "failed_models": sorted(failed_models),
+        "unavailable_models": unavailable_unique,
         "arome_missing": arome_missing,
+        "no_meso_models": no_meso_models,
+        "reduced_confidence": reduced_confidence,
         "low_confidence": low_confidence,
         "dispersion_penalty": disp_pen,
         "dir_score": round(mean_dir_score, 1),
@@ -610,6 +635,8 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         forecasts = site.get("forecasts", {})
         by_hour: dict[str, dict[str, dict[str, Any]]] = {}
         failed_models: list[str] = []
+        unavailable_models: list[str] = []
+        available_models: set[str] = set()
 
         for model, payload in forecasts.items():
             if isinstance(payload, dict) and "error" in payload:
@@ -618,16 +645,27 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
             if not isinstance(payload, list):
                 failed_models.append(model)
                 continue
+            has_valid_row = False
             for row in payload:
                 if not isinstance(row, dict):
                     continue
                 hour = row.get("hour")
                 if not hour or not _hour_in_window(str(hour), cfg.end_hour_exclusive):
                     continue
+                if not _has_weather_data(row):
+                    continue
                 by_hour.setdefault(str(hour), {})[model] = row
+                has_valid_row = True
+            if has_valid_row:
+                available_models.add(model)
+            else:
+                unavailable_models.append(model)
 
         failed_unique = sorted(set(failed_models))
+        unavailable_unique = sorted(set(unavailable_models))
         low_confidence = len(failed_unique) >= cfg.low_conf_max_failed_models
+        no_meso_models = not any(m in MESO_MODELS for m in available_models)
+        reduced_confidence = no_meso_models
 
         sectors = parse_sectors(site)
         hours_scored: list[dict[str, Any]] = []
@@ -645,6 +683,7 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
                 low_confidence,
                 drive_min,
                 cfg,
+                unavailable_models=unavailable_unique,
             )
             hours_scored.append(entry)
             prev_pbl = [
@@ -658,7 +697,9 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         best_feas = max((h["feasibility_score"] for h in hours_scored), default=0.0)
         any_fog_lock = any(h["fog_locked"] for h in hours_scored)
         missing_expected = [
-            m for m in EXPECTED_MODELS if m not in forecasts or m in failed_unique
+            m
+            for m in EXPECTED_MODELS
+            if m not in forecasts or m in failed_unique or m in unavailable_unique
         ]
 
         scored_sites.append(
@@ -669,7 +710,10 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
                 "official": bool(site.get("official", True)),
                 "xc_star": bool(site.get("xc_star", False)),
                 "failed_models": failed_unique,
+                "unavailable_models": unavailable_unique,
                 "missing_expected_models": missing_expected,
+                "no_meso_models": no_meso_models,
+                "reduced_confidence": reduced_confidence,
                 "low_confidence": low_confidence,
                 "best_aerology_score": best_aero,
                 "best_combined_score": best_combined,
@@ -680,9 +724,19 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         )
 
     scored_sites.sort(key=lambda s: s["best_feasibility_score"], reverse=True)
+    dataset_unavailable = sorted(
+        {m for s in scored_sites for m in s.get("unavailable_models", [])}
+    )
+    dataset_no_meso = any(s.get("no_meso_models", False) for s in scored_sites)
+    dataset_reduced_conf = any(
+        s.get("reduced_confidence", False) for s in scored_sites
+    )
     return {
         "date": data.get("date"),
         "window": data.get("window"),
+        "no_meso_models": dataset_no_meso,
+        "reduced_confidence": dataset_reduced_conf,
+        "unavailable_models": dataset_unavailable,
         "config": cfg.__dict__,
         "sites": scored_sites,
     }

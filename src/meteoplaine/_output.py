@@ -6,6 +6,9 @@ from typing import Any
 
 from meteoplaine.score import ScoringConfig, summarize_site
 
+NO_MESO_TAG = "CONFIANCE_REDUITE | SANS_MESO"
+NO_MESO_BADGE = f" [{NO_MESO_TAG}]"
+
 
 def _hour_tags(h: dict[str, Any]) -> str:
     parts = [
@@ -18,12 +21,20 @@ def _hour_tags(h: dict[str, Any]) -> str:
 
 def print_verbose(scored: dict[str, Any]) -> None:
     """Print detailed hour-by-hour breakdown for all sites."""
+    _print_horizon_warning(scored)
     for site in scored["sites"]:
         tag = "" if site["official"] else " [NON-OFFICIEL]"
         err_tag = f" [ERR:{','.join(site['failed_models'])}]" if site.get("failed_models") else ""
+        unavail_tag = (
+            f" [UNAVAIL:{','.join(site['unavailable_models'])}]"
+            if site.get("unavailable_models")
+            else ""
+        )
+        reduced_tag = NO_MESO_BADGE if site.get("no_meso_models") else ""
         conf_tag = " [LOW_CONF]" if site.get("low_confidence") else ""
         print(
-            f"{site['name']}{tag}{err_tag}{conf_tag}: feas_max={site['best_feasibility_score']} "
+            f"{site['name']}{tag}{err_tag}{unavail_tag}{reduced_tag}{conf_tag}: "
+            f"feas_max={site['best_feasibility_score']} "
             f"aero_max={site['best_aerology_score']} combined_max={site['best_combined_score']} "
             f"fog_lock={site['any_fog_lock']}"
         )
@@ -38,12 +49,29 @@ def print_verbose(scored: dict[str, Any]) -> None:
             )
 
 
+def _print_horizon_warning(scored: dict[str, Any]) -> None:
+    """Print a dedicated warning banner when meso-scale models are unavailable (long-range)."""
+    unavail = scored.get("unavailable_models") or []
+    if scored.get("no_meso_models"):
+        models_label = f" ({', '.join(unavail)})" if unavail else ""
+        print(
+            f"[ATTENTION] Prevision long terme / confiance reduite : "
+            f"aucun modele meso-echelle disponible{models_label}."
+        )
+    elif unavail:
+        print(
+            f"[INFO] Modeles hors horizon / sans donnees : {', '.join(unavail)}."
+        )
+
+
 def _site_tags(site: dict[str, Any], summary: dict[str, Any]) -> str:
     tags: list[str] = []
     if not site["official"]:
         tags.append("NON-OFFICIEL")
     if site["xc_star"]:
         tags.append("XC*")
+    if site.get("no_meso_models"):
+        tags.append(NO_MESO_TAG)
     if not summary["has_clear_window"] and summary["has_ceiling_limit"]:
         tags.append("PLAFOND_LIMITE")
     if site.get("failed_models"):
@@ -106,8 +134,9 @@ def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) ->
     print(f"\nCreneaux isoles / a confirmer ({len(items)}) :")
     for site, summary in items:
         win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
-            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"  - {site['name']}{badge} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
             f"{' ; '.join(win_parts)}"
         )
@@ -117,8 +146,9 @@ def _print_fog_only(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
     print(f"\nSous plafond / brouillard uniquement ({len(items)}) :")
     for site, summary in items:
         win_parts = [f"{w['label']}" for w in summary["windows"]]
+        badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
-            f"  - {site['name']} ({site['drive_min']} min) | "
+            f"  - {site['name']}{badge} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
             f"{' ; '.join(win_parts)}"
         )
@@ -159,6 +189,7 @@ def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
         buckets[key].sort(key=_sort_key, reverse=True)
 
     print(f"=== Recommandations {scored['date']} ({scored['window']}) ===")
+    _print_horizon_warning(scored)
     _print_recommended(buckets["recommended"])
     if buckets["isolated_clear"]:
         _print_isolated_clear(buckets["isolated_clear"])
