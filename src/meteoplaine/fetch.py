@@ -29,7 +29,8 @@ MODELS = [
 
 HOURLY_FIELDS = (
     "wind_speed_10m,wind_gusts_10m,wind_direction_10m,"
-    "precipitation,cloud_cover_low,boundary_layer_height"
+    "precipitation,cloud_cover_low,boundary_layer_height,"
+    "temperature_2m,dew_point_2m"
 )
 
 DEFAULT_SITES_PATH = Path(__file__).resolve().parents[2] / "sites-parapente.json"
@@ -149,23 +150,32 @@ def _parse_hourly_rows(
     precips = hourly.get("precipitation", [None] * n)
     clouds = hourly.get("cloud_cover_low", [None] * n)
     pbls = hourly.get("boundary_layer_height", [None] * n)
+    temps = hourly.get("temperature_2m", [None] * n)
+    dewpoints = hourly.get("dew_point_2m", [None] * n)
+    raw_elev = payload.get("elevation")
+    model_elev: float | None = None
+    if isinstance(raw_elev, (int, float)) and not isinstance(raw_elev, bool):
+        model_elev = float(raw_elev)
 
     rows: list[dict[str, Any]] = []
     for i, ts in enumerate(times):
         hour = int(ts[11:13])
         if not (start_hour <= hour <= end_hour):
             continue
-        rows.append(
-            {
-                "hour": ts[11:16],
-                "wind_kmh": winds[i],
-                "gust_kmh": gusts[i],
-                "dir_deg": dirs[i],
-                "precip_mm": precips[i],
-                "cloud_low_pct": clouds[i],
-                "pbl_m": pbls[i],
-            }
-        )
+        row: dict[str, Any] = {
+            "hour": ts[11:16],
+            "wind_kmh": winds[i],
+            "gust_kmh": gusts[i],
+            "dir_deg": dirs[i],
+            "precip_mm": precips[i],
+            "cloud_low_pct": clouds[i],
+            "pbl_m": pbls[i],
+            "temp_c": temps[i],
+            "dewpoint_c": dewpoints[i],
+        }
+        if model_elev is not None:
+            row["model_elevation_m"] = model_elev
+        rows.append(row)
     return rows
 
 

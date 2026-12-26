@@ -104,7 +104,17 @@ Options de `meteoplaine-score` :
 - `-o / --output PATH` : export des scores détaillés en JSON.
 - `--end-hour H` : borne supérieure exclusive sur l'heure.
 - `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les recommandations.
-- `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
+- `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, `--ceiling-margin-ideal`, `--ceiling-margin-marginal`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
+
+### Marge de plafond par rapport au décollage
+
+- `meteoplaine-fetch` enregistre l'altitude de la maille Open-Meteo (`model_elevation_m`) ainsi que `temperature_2m` et `dew_point_2m` (en plus de `boundary_layer_height` / `pbl_m`, exprimés en AGL par Open-Meteo).
+- `meteoplaine-score` estime la base nuageuse relative au décollage via le niveau de condensation (LCL $\approx 125 \times (T - T_d)$, avec repli sur `pbl_m` si `T`/`Td` sont absents) :
+  - `marge_deco_m = (model_elevation_m + hauteur_agl) - elevation_m`
+  - `>= 100 m` (défaut `--ceiling-margin-ideal`) : neutre.
+  - `50 m ≤ marge < 100 m` : pénalité sur le score combiné, statut plafonné à `MARGINAL`, flag `ceiling_limit` et classement dans la section `Plafond limite uniquement` (`PLAFOND_LIMITE`).
+  - `< 50 m` (défaut `--ceiling-margin-marginal`) : `NO_GO`.
+- **Rétrocompatibilité** : si `elevation_m` (sur un site) ou `model_elevation_m` (sur un modèle) est absent d'un fichier de prévision existant, le calcul reste neutre et un avertissement explicite indique quels sites ou modèles sont concernés.
 
 ### 3. Lancer les tests
 

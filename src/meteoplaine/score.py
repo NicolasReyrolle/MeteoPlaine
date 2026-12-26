@@ -21,6 +21,8 @@ WEATHER_FIELDS = (
     "precip_mm",
     "cloud_low_pct",
     "pbl_m",
+    "temp_c",
+    "dewpoint_c",
 )
 EXPECTED_MODELS = (
     "meteofrance_arome_france",
@@ -109,6 +111,9 @@ class ScoringConfig:
     drive_penalty_cap: float = 8.0
     ceiling_limit_min_aero: float = 55.0
     ceiling_limit_max_cloud_pct: float = 85.0
+    ceiling_margin_ideal_m: float = 100.0
+    ceiling_margin_marginal_m: float = 50.0
+    ceiling_margin_penalty_max: float = 15.0
     end_hour_exclusive: int | None = None
     include_soup_only: bool = False
 
@@ -412,6 +417,77 @@ def is_transition_established(
     return established, len(strong_models), pbl_rising
 
 
+def compute_ceiling_clearance(
+    model_rows: dict[str, dict[str, Any]],
+    takeoff_elevation_m: float | None,
+    cfg: ScoringConfig,
+    model_elevations: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Compute estimated ceiling clearance above takeoff using LCL (preferred) or PBL fallback.
+
+    Uses model_elevation_m + AGL_height - takeoff_elevation_m (Open-Meteo heights are AGL).
+    When takeoff or model elevation is missing, returns a neutral result with diagnostics.
+    """
+    missing_elevation_models: list[str] = []
+    lcl_margins: list[float] = []
+    pbl_margins: list[float] = []
+
+    for model, row in model_rows.items():
+        model_elev = _clean_float(row.get("model_elevation_m"))
+        if model_elev is None and model_elevations is not None:
+            model_elev = _clean_float(model_elevations.get(model))
+        if model_elev is None:
+            missing_elevation_models.append(model)
+            continue
+
+        if takeoff_elevation_m is None:
+            continue
+
+        temp_c = _clean_float(row.get("temp_c"))
+        dewpoint_c = _clean_float(row.get("dewpoint_c"))
+        if temp_c is not None and dewpoint_c is not None:
+            lcl_agl = max(0.0, 125.0 * (temp_c - dewpoint_c))
+            lcl_margins.append(model_elev + lcl_agl - takeoff_elevation_m)
+
+        pbl_m = _clean_float(row.get("pbl_m"))
+        if pbl_m is not None and pbl_m >= 0.0:
+            pbl_margins.append(model_elev + pbl_m - takeoff_elevation_m)
+
+    missing_unique = sorted(set(missing_elevation_models))
+    lcl_mean = round(sum(lcl_margins) / len(lcl_margins), 1) if lcl_margins else None
+    pbl_mean = round(sum(pbl_margins) / len(pbl_margins), 1) if pbl_margins else None
+
+    if lcl_mean is not None:
+        margin_m = lcl_mean
+        source: str | None = "lcl"
+    elif pbl_mean is not None:
+        margin_m = pbl_mean
+        source = "pbl"
+    else:
+        margin_m = None
+        source = None
+
+    margin_low = False
+    margin_critical = False
+    if margin_m is not None:
+        if margin_m < cfg.ceiling_margin_marginal_m:
+            margin_low = True
+            margin_critical = True
+        elif margin_m < cfg.ceiling_margin_ideal_m:
+            margin_low = True
+
+    return {
+        "ceiling_margin_m": margin_m,
+        "ceiling_margin_source": source,
+        "lcl_margin_m": lcl_mean,
+        "pbl_margin_m": pbl_mean,
+        "ceiling_margin_low": margin_low,
+        "ceiling_margin_critical": margin_critical,
+        "elevation_missing": takeoff_elevation_m is None,
+        "missing_elevation_models": missing_unique,
+    }
+
+
 def compute_feasibility_score(
     combined_score: float,
     aerology_score: float,
@@ -437,6 +513,8 @@ def score_hour(
     drive_min: Any,
     cfg: ScoringConfig,
     unavailable_models: list[str] | None = None,
+    takeoff_elevation_m: float | None = None,
+    model_elevations: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Score a single forecast hour across available models."""
     unavailable_unique = sorted(set(unavailable_models or []))
@@ -541,10 +619,26 @@ def score_hour(
         + visibility_score * vis_w
     ) * coverage_factor
 
+    ceiling_info = compute_ceiling_clearance(
+        model_rows,
+        takeoff_elevation_m,
+        cfg,
+        model_elevations=model_elevations,
+    )
+    ceiling_margin_m = ceiling_info["ceiling_margin_m"]
+    ceiling_margin_low = bool(ceiling_info["ceiling_margin_low"])
+    ceiling_margin_critical = bool(ceiling_info["ceiling_margin_critical"])
+
     if fog_locked:
         combined *= cfg.fog_combined_multiplier
     if fog_hard:
         combined *= cfg.fog_hard_multiplier
+    if ceiling_margin_critical:
+        combined *= 0.50
+    elif ceiling_margin_low and ceiling_margin_m is not None:
+        span = max(cfg.ceiling_margin_ideal_m - cfg.ceiling_margin_marginal_m, 1.0)
+        ratio = max(0.0, min(1.0, (cfg.ceiling_margin_ideal_m - ceiling_margin_m) / span))
+        combined = max(0.0, combined - ratio * cfg.ceiling_margin_penalty_max)
     combined = round(combined, 1)
     feasibility = compute_feasibility_score(combined, aerology_score, drive_min, cfg)
 
@@ -561,12 +655,14 @@ def score_hour(
         or fog_hard
         or visibility_score == 0.0
         or (fog_locked and cloud_eff >= 88.0)
+        or ceiling_margin_critical
     ):
         status = "NO_GO"
     elif fog_locked and aerology_score >= 60.0:
         status = "SOUP_ONLY"
     elif (
         not fog_severe
+        and not ceiling_margin_low
         and not low_confidence
         and combined >= 65.0
         and established
@@ -577,11 +673,14 @@ def score_hour(
     else:
         status = "MARGINAL"
 
-    ceiling_limit = (
+    low_cloud_ceiling_limit = (
         status != "NO_GO"
+        and not fog_locked
         and aerology_score >= cfg.ceiling_limit_min_aero
+        and (cloud_eff > 80.0 or visibility_score < 15.0)
         and cloud_eff <= cfg.ceiling_limit_max_cloud_pct
     )
+    ceiling_limit = ceiling_margin_low or low_cloud_ceiling_limit
 
     return {
         "hour": hour,
@@ -603,6 +702,14 @@ def score_hour(
         "fog_locked": fog_locked,
         "fog_hard": fog_hard,
         "ceiling_limit": ceiling_limit,
+        "ceiling_margin_m": ceiling_margin_m,
+        "ceiling_margin_source": ceiling_info["ceiling_margin_source"],
+        "lcl_margin_m": ceiling_info["lcl_margin_m"],
+        "pbl_margin_m": ceiling_info["pbl_margin_m"],
+        "ceiling_margin_low": ceiling_margin_low,
+        "ceiling_margin_critical": ceiling_margin_critical,
+        "elevation_missing": ceiling_info["elevation_missing"],
+        "missing_elevation_models": ceiling_info["missing_elevation_models"],
         "cloud_rule": cloud_reason,
         "transition_established": established,
         "strong_models_count": strong_count,
@@ -671,6 +778,10 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         hours_scored: list[dict[str, Any]] = []
         prev_pbl: list[float] = []
         drive_min = site.get("drive_min")
+        takeoff_elev = _clean_float(site.get("elevation_m"))
+        raw_model_elevs = site.get("model_elevations")
+        model_elevs = raw_model_elevs if isinstance(raw_model_elevs, dict) else None
+        missing_model_elev_set: set[str] = set()
 
         for hour in sorted(by_hour.keys()):
             model_rows = by_hour[hour]
@@ -684,7 +795,10 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
                 drive_min,
                 cfg,
                 unavailable_models=unavailable_unique,
+                takeoff_elevation_m=takeoff_elev,
+                model_elevations=model_elevs,
             )
+            missing_model_elev_set.update(entry.get("missing_elevation_models", []))
             hours_scored.append(entry)
             prev_pbl = [
                 p
@@ -701,12 +815,16 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
             for m in EXPECTED_MODELS
             if m not in forecasts or m in failed_unique or m in unavailable_unique
         ]
+        missing_model_elev_models = sorted(missing_model_elev_set)
 
         scored_sites.append(
             {
                 "name": site.get("name"),
                 "country": site.get("country"),
                 "drive_min": drive_min,
+                "elevation_m": takeoff_elev,
+                "elevation_missing": takeoff_elev is None,
+                "missing_model_elevation_models": missing_model_elev_models,
                 "official": bool(site.get("official", True)),
                 "xc_star": bool(site.get("xc_star", False)),
                 "failed_models": failed_unique,
@@ -731,12 +849,22 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
     dataset_reduced_conf = any(
         s.get("reduced_confidence", False) for s in scored_sites
     )
+    sites_missing_elevation = sorted(
+        str(s["name"]) for s in scored_sites if s.get("elevation_missing")
+    )
+    missing_model_elevations = {
+        str(s["name"]): list(s["missing_model_elevation_models"])
+        for s in scored_sites
+        if s.get("missing_model_elevation_models")
+    }
     return {
         "date": data.get("date"),
         "window": data.get("window"),
         "no_meso_models": dataset_no_meso,
         "reduced_confidence": dataset_reduced_conf,
         "unavailable_models": dataset_unavailable,
+        "sites_missing_elevation": sites_missing_elevation,
+        "missing_model_elevations": missing_model_elevations,
         "config": cfg.__dict__,
         "sites": scored_sites,
     }
@@ -823,6 +951,7 @@ def summarize_site(site: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         if not h["fog_locked"]
         and h["visibility_score"] >= 15.0
         and h["cloud_low_eff_pct"] <= 80.0
+        and not h.get("ceiling_margin_low", False)
     }
     clear_windows = [
         w
@@ -889,6 +1018,8 @@ def main() -> None:
     parser.add_argument("--drive-penalty-cap", type=float, default=8.0)
     parser.add_argument("--ceiling-limit-aero", type=float, default=55.0)
     parser.add_argument("--ceiling-limit-cloud", type=float, default=85.0)
+    parser.add_argument("--ceiling-margin-ideal", type=float, default=100.0)
+    parser.add_argument("--ceiling-margin-marginal", type=float, default=50.0)
     parser.add_argument("--end-hour", type=int, default=None, help="Exclusive upper hour bound")
     parser.add_argument("--low-conf-errors", type=int, default=2)
     parser.add_argument("--sector-falloff", type=float, default=12.0)
@@ -935,6 +1066,8 @@ def main() -> None:
         drive_penalty_cap=args.drive_penalty_cap,
         ceiling_limit_min_aero=args.ceiling_limit_aero,
         ceiling_limit_max_cloud_pct=args.ceiling_limit_cloud,
+        ceiling_margin_ideal_m=args.ceiling_margin_ideal,
+        ceiling_margin_marginal_m=args.ceiling_margin_marginal,
         end_hour_exclusive=args.end_hour,
         low_conf_max_failed_models=args.low_conf_errors,
         include_soup_only=args.include_soup_only,

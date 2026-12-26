@@ -353,6 +353,35 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         self.assertEqual(error_count, 0)
         self.assertEqual(entries[0]["elevation_m"], 420)
 
+    def test_fetch_captures_model_elevation_and_temp_dewpoint(self) -> None:
+        sites = [{**_site("S1", 49.1, 6.1), "elevation_m": 420}]
+        urls_called: list[str] = []
+
+        def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
+            urls_called.append(url)
+            payload = _open_meteo_payload(14.0)
+            payload["elevation"] = 350.0
+            payload["hourly"]["temperature_2m"] = [8.0, 10.0, 12.0]
+            payload["hourly"]["dew_point_2m"] = [6.0, 7.0, 8.0]
+            return _FakeResponse(payload)
+
+        entries, _, error_count = fetch_all_forecasts(
+            sites,
+            ["icon_d2"],
+            "2026-12-20",
+            10,
+            11,
+            urlopen_fn=fake_urlopen,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(error_count, 0)
+        self.assertIn("temperature_2m", urls_called[0])
+        self.assertIn("dew_point_2m", urls_called[0])
+        row = entries[0]["forecasts"]["icon_d2"][0]
+        self.assertEqual(row["model_elevation_m"], 350.0)
+        self.assertEqual(row["temp_c"], 10.0)
+        self.assertEqual(row["dewpoint_c"], 7.0)
+
     def test_default_sites_file_has_valid_elevation_m(self) -> None:
         sites = load_sites(DEFAULT_SITES_PATH)
         self.assertEqual(len(sites), 28)

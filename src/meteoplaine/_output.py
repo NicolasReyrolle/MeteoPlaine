@@ -22,6 +22,7 @@ def _hour_tags(h: dict[str, Any]) -> str:
 def print_verbose(scored: dict[str, Any]) -> None:
     """Print detailed hour-by-hour breakdown for all sites."""
     _print_horizon_warning(scored)
+    _print_elevation_warnings(scored)
     for site in scored["sites"]:
         tag = "" if site["official"] else " [NON-OFFICIEL]"
         err_tag = f" [ERR:{','.join(site['failed_models'])}]" if site.get("failed_models") else ""
@@ -32,20 +33,52 @@ def print_verbose(scored: dict[str, Any]) -> None:
         )
         reduced_tag = NO_MESO_BADGE if site.get("no_meso_models") else ""
         conf_tag = " [LOW_CONF]" if site.get("low_confidence") else ""
+        elev_tag = " [ELEV_MANQUANTE]" if site.get("elevation_missing") else ""
         print(
-            f"{site['name']}{tag}{err_tag}{unavail_tag}{reduced_tag}{conf_tag}: "
+            f"{site['name']}{tag}{err_tag}{unavail_tag}{reduced_tag}{conf_tag}{elev_tag}: "
             f"feas_max={site['best_feasibility_score']} "
             f"aero_max={site['best_aerology_score']} combined_max={site['best_combined_score']} "
             f"fog_lock={site['any_fog_lock']}"
         )
         for h in site["hours"]:
+            margin = h.get("ceiling_margin_m")
+            margin_str = f"{margin:.0f}m" if isinstance(margin, (int, float)) else "n/a"
             print(
                 f"  {h['hour']} -> {h['status']:8s}{_hour_tags(h)} feas={h['feasibility_score']:5.1f} "
                 f"aero={h['aerology_score']:5.1f} dir={h['dir_score']:5.1f} vis={h['visibility_score']:5.1f} "
                 f"comb={h['combined_score']:5.1f} gust_max={h['max_gust_kmh']:4.1f} "
                 f"gust_med={h['median_gust_kmh']:4.1f} "
                 f"disp={h['dispersion_penalty']:.2f} cloud_eff={h['cloud_low_eff_pct']:5.1f}% "
-                f"trans={h['transition_established']}"
+                f"ceil={margin_str} trans={h['transition_established']}"
+            )
+
+
+def _print_elevation_warnings(scored: dict[str, Any]) -> None:
+    """Warn explicitly which sites or models are missing elevation data."""
+    sites_missing = scored.get("sites_missing_elevation") or []
+    if sites_missing:
+        print(
+            "[AVERTISSEMENT] Altitude de decollage (elevation_m) manquante "
+            f"(calcul plafond neutre) : {', '.join(sites_missing)}."
+        )
+
+    model_missing = scored.get("missing_model_elevations") or {}
+    if model_missing:
+        grouped_sets = {tuple(sorted(models)) for models in model_missing.values()}
+        if len(grouped_sets) == 1 and len(model_missing) > 1:
+            common_models = ", ".join(next(iter(grouped_sets)))
+            print(
+                "[AVERTISSEMENT] Altitude modele (model_elevation_m) manquante "
+                f"(calcul plafond neutre) pour {len(model_missing)} sites : {common_models}."
+            )
+        else:
+            details = "; ".join(
+                f"{site_name} ({', '.join(models)})"
+                for site_name, models in sorted(model_missing.items())
+            )
+            print(
+                "[AVERTISSEMENT] Altitude modele (model_elevation_m) manquante "
+                f"(calcul plafond neutre) : {details}."
             )
 
 
@@ -111,6 +144,8 @@ def _classify_site(
         return "recommended"
     if summary["has_clear_window"]:
         return "isolated_clear"
+    if summary["has_ceiling_limit"]:
+        return "ceiling_limit"
     return "fog_only"
 
 
@@ -137,6 +172,17 @@ def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) ->
         badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
             f"  - {site['name']}{badge} ({site['drive_min']} min) | "
+            f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
+            f"{' ; '.join(win_parts)}"
+        )
+
+
+def _print_ceiling_limit(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    print(f"\nPlafond limite uniquement ({len(items)}) :")
+    for site, summary in items:
+        win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        print(
+            f"  - {site['name']}{_site_tags(site, summary)} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "
             f"{' ; '.join(win_parts)}"
         )
@@ -170,10 +216,11 @@ def _skipped_label(site: dict[str, Any]) -> str:
 
 
 def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
-    """Print ranked recommendations, isolated clear windows, fog-only sites, low-confidence, and skipped."""
+    """Print ranked recommendations, isolated clear windows, ceiling-limit, fog-only, low-confidence, and skipped."""
     buckets: dict[str, list] = {
         "recommended": [],
         "isolated_clear": [],
+        "ceiling_limit": [],
         "fog_only": [],
         "low_conf": [],
         "skipped": [],
@@ -185,14 +232,17 @@ def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
         value = _skipped_label(site) if key == "skipped" else (site, summary)
         buckets[key].append(value)
 
-    for key in ("recommended", "isolated_clear", "fog_only"):
+    for key in ("recommended", "isolated_clear", "ceiling_limit", "fog_only"):
         buckets[key].sort(key=_sort_key, reverse=True)
 
     print(f"=== Recommandations {scored['date']} ({scored['window']}) ===")
     _print_horizon_warning(scored)
+    _print_elevation_warnings(scored)
     _print_recommended(buckets["recommended"])
     if buckets["isolated_clear"]:
         _print_isolated_clear(buckets["isolated_clear"])
+    if buckets["ceiling_limit"]:
+        _print_ceiling_limit(buckets["ceiling_limit"])
     if buckets["fog_only"]:
         _print_fog_only(buckets["fog_only"])
     if buckets["low_conf"]:
