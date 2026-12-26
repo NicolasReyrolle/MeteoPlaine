@@ -9,8 +9,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 67.5, "max_deg": 135.0, "role": "primary" },
-      { "min_deg": 22.5, "max_deg": 67.5, "role": "tolerance" }
+      {
+        "min_deg": 67.5,
+        "max_deg": 135.0,
+        "role": "primary"
+      },
+      {
+        "min_deg": 22.5,
+        "max_deg": 67.5,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -23,7 +31,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 135.0, "max_deg": 180.0, "role": "primary" }
+      {
+        "min_deg": 135.0,
+        "max_deg": 180.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -36,7 +48,11 @@
     "official": false,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 270.0, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 270.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -49,7 +65,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 270.0, "max_deg": 315.0, "role": "primary" }
+      {
+        "min_deg": 270.0,
+        "max_deg": 315.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -62,7 +82,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 270.0, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 270.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -75,7 +99,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 315.0, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 315.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -88,8 +116,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 157.5, "max_deg": 202.5, "role": "primary" },
-      { "min_deg": 135.0, "max_deg": 225.0, "role": "tolerance" }
+      {
+        "min_deg": 157.5,
+        "max_deg": 202.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 135.0,
+        "max_deg": 225.0,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -102,7 +138,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 270.0, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 270.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -115,7 +155,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 270.0, "max_deg": 315.0, "role": "primary" }
+      {
+        "min_deg": 270.0,
+        "max_deg": 315.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -128,7 +172,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 45.0, "max_deg": 90.0, "role": "primary" }
+      {
+        "min_deg": 45.0,
+        "max_deg": 90.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -141,7 +189,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 90.0, "max_deg": 135.0, "role": "primary" }
+      {
+        "min_deg": 90.0,
+        "max_deg": 135.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -154,8 +206,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 292.5, "max_deg": 337.5, "role": "primary" },
-      { "min_deg": 247.5, "max_deg": 292.5, "role": "tolerance" }
+      {
+        "min_deg": 292.5,
+        "max_deg": 337.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 247.5,
+        "max_deg": 292.5,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -168,7 +228,11 @@
     "official": true,
     "xc_star": true,
     "sectors": [
-      { "min_deg": 45.0, "max_deg": 112.5, "role": "primary" }
+      {
+        "min_deg": 45.0,
+        "max_deg": 112.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -181,7 +245,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 157.5, "max_deg": 202.5, "role": "primary" }
+      {
+        "min_deg": 157.5,
+        "max_deg": 202.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -194,7 +262,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 202.5, "max_deg": 247.5, "role": "primary" }
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -207,8 +279,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 202.5, "max_deg": 247.5, "role": "primary" },
-      { "min_deg": 180.0, "max_deg": 202.5, "role": "tolerance" }
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 180.0,
+        "max_deg": 202.5,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -221,8 +301,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 135.0, "max_deg": 180.0, "role": "primary" },
-      { "min_deg": 180.0, "max_deg": 202.5, "role": "tolerance" }
+      {
+        "min_deg": 135.0,
+        "max_deg": 180.0,
+        "role": "primary"
+      },
+      {
+        "min_deg": 180.0,
+        "max_deg": 202.5,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -235,7 +323,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 45.0, "max_deg": 90.0, "role": "primary" }
+      {
+        "min_deg": 45.0,
+        "max_deg": 90.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -248,8 +340,16 @@
     "official": true,
     "xc_star": true,
     "sectors": [
-      { "min_deg": 22.5, "max_deg": 67.5, "role": "primary" },
-      { "min_deg": 0.0, "max_deg": 112.5, "role": "tolerance" }
+      {
+        "min_deg": 22.5,
+        "max_deg": 67.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 0.0,
+        "max_deg": 112.5,
+        "role": "tolerance"
+      }
     ]
   },
   {
@@ -262,7 +362,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 292.5, "max_deg": 337.5, "role": "primary" }
+      {
+        "min_deg": 292.5,
+        "max_deg": 337.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -275,7 +379,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 202.5, "max_deg": 247.5, "role": "primary" }
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -288,8 +396,16 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 202.5, "max_deg": 247.5, "role": "primary" },
-      { "min_deg": 157.5, "max_deg": 202.5, "role": "alt" }
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 157.5,
+        "max_deg": 202.5,
+        "role": "alt"
+      }
     ],
     "note": "Déco S possible devant Barrès"
   },
@@ -303,7 +419,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 292.5, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 292.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -316,7 +436,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 180.0, "max_deg": 247.5, "role": "primary" }
+      {
+        "min_deg": 180.0,
+        "max_deg": 247.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -329,7 +453,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 270.0, "max_deg": 337.5, "role": "primary" }
+      {
+        "min_deg": 270.0,
+        "max_deg": 337.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -342,7 +470,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 270.0, "max_deg": 315.0, "role": "primary" }
+      {
+        "min_deg": 270.0,
+        "max_deg": 315.0,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -355,7 +487,11 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 292.5, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 292.5,
+        "role": "primary"
+      }
     ]
   },
   {
@@ -368,7 +504,83 @@
     "official": true,
     "xc_star": false,
     "sectors": [
-      { "min_deg": 225.0, "max_deg": 292.5, "role": "primary" }
+      {
+        "min_deg": 225.0,
+        "max_deg": 292.5,
+        "role": "primary"
+      }
     ]
+  },
+  {
+    "name": "Coo Sud",
+    "country": "BE",
+    "lat": 50.39611,
+    "lon": 5.88806,
+    "elevation_m": 480,
+    "drive_min": 101,
+    "official": true,
+    "xc_star": false,
+    "sectors": [
+      {
+        "min_deg": 157.5,
+        "max_deg": 202.5,
+        "role": "primary"
+      }
+    ],
+    "note": "FBVL — zones LFA 02 / HTA 02 (NOTAM)"
+  },
+  {
+    "name": "Rochefort (Rond du Roi)",
+    "country": "BE",
+    "lat": 50.15,
+    "lon": 5.20861,
+    "elevation_m": 255,
+    "drive_min": 87,
+    "official": true,
+    "xc_star": false,
+    "sectors": [
+      {
+        "min_deg": 315.0,
+        "max_deg": 22.5,
+        "role": "primary"
+      }
+    ],
+    "note": "FBVL — réserves et dates de chasse à vérifier"
+  },
+  {
+    "name": "Les Sept Meuses",
+    "country": "BE",
+    "lat": 50.354167,
+    "lon": 4.860833,
+    "elevation_m": 250,
+    "drive_min": 110,
+    "official": true,
+    "xc_star": false,
+    "sectors": [
+      {
+        "min_deg": 157.5,
+        "max_deg": 202.5,
+        "role": "primary"
+      }
+    ],
+    "note": "FBVL — turbulent par tendance O; vérifier TMA, câbles atterro et dates de chasse (172 km)"
+  },
+  {
+    "name": "Saint-Mihiel (Camp des Romains)",
+    "country": "FR",
+    "lat": 48.8751,
+    "lon": 5.5341,
+    "elevation_m": 350,
+    "drive_min": 94,
+    "official": true,
+    "xc_star": false,
+    "sectors": [
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      }
+    ],
+    "note": "FFVL — vérifier accès"
   }
 ]
