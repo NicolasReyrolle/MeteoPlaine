@@ -568,9 +568,9 @@
   {
     "name": "Saint-Mihiel (Camp des Romains)",
     "country": "FR",
-    "lat": null,
-    "lon": null,
-    "elevation_m": null,
+    "lat": 48.8751,
+    "lon": 5.5341,
+    "elevation_m": 350,
     "drive_min": 94,
     "official": true,
     "xc_star": false,
