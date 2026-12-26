@@ -453,6 +453,32 @@ def _mean_or_none(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 1) if values else None
 
 
+def _resolve_model_elevation(
+    model: str,
+    row: dict[str, Any],
+    model_elevations: dict[str, float] | None,
+) -> float | None:
+    """Resolve model grid elevation from row metadata or the optional per-model map."""
+    model_elev = _clean_float(row.get("model_elevation_m"))
+    if model_elev is not None:
+        return model_elev
+    if model_elevations is not None:
+        return _clean_float(model_elevations.get(model))
+    return None
+
+
+def _select_ceiling_source(
+    lcl_mean: float | None,
+    pbl_mean: float | None,
+) -> tuple[float | None, str | None]:
+    """Prefer LCL ceiling margin when available, otherwise fall back to PBL."""
+    if lcl_mean is not None:
+        return lcl_mean, "lcl"
+    if pbl_mean is not None:
+        return pbl_mean, "pbl"
+    return None, None
+
+
 def compute_ceiling_clearance(
     model_rows: dict[str, dict[str, Any]],
     takeoff_elevation_m: float | None,
@@ -469,9 +495,7 @@ def compute_ceiling_clearance(
     pbl_margins: list[float] = []
 
     for model, row in model_rows.items():
-        model_elev = _clean_float(row.get("model_elevation_m"))
-        if model_elev is None and model_elevations is not None:
-            model_elev = _clean_float(model_elevations.get(model))
+        model_elev = _resolve_model_elevation(model, row, model_elevations)
         if model_elev is None:
             missing_elevation_models.append(model)
             continue
@@ -486,10 +510,7 @@ def compute_ceiling_clearance(
 
     lcl_mean = _mean_or_none(lcl_margins)
     pbl_mean = _mean_or_none(pbl_margins)
-    margin_m = lcl_mean if lcl_mean is not None else pbl_mean
-    source: str | None = (
-        "lcl" if lcl_mean is not None else ("pbl" if pbl_mean is not None else None)
-    )
+    margin_m, source = _select_ceiling_source(lcl_mean, pbl_mean)
     margin_low, margin_critical = _resolve_ceiling_flags(margin_m, cfg)
 
     return {
