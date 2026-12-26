@@ -19,30 +19,44 @@ def _hour_tags(h: dict[str, Any]) -> str:
     return "".join(parts)
 
 
+def _verbose_site_header(site: dict[str, Any]) -> str:
+    """Format the header line tags for a site in verbose output."""
+    tags: list[str] = []
+    if not site["official"]:
+        tags.append("[NON-OFFICIEL]")
+    if site.get("failed_models"):
+        tags.append(f"[ERR:{','.join(site['failed_models'])}]")
+    if site.get("unavailable_models"):
+        tags.append(f"[UNAVAIL:{','.join(site['unavailable_models'])}]")
+    if site.get("no_meso_models"):
+        tags.append(NO_MESO_BADGE.strip())
+    if site.get("low_confidence"):
+        tags.append("[LOW_CONF]")
+    if site.get("elevation_missing"):
+        tags.append("[ELEV_MANQUANTE]")
+    suffix = f" {' '.join(tags)}" if tags else ""
+    return (
+        f"{site['name']}{suffix}: "
+        f"feas_max={site['best_feasibility_score']} "
+        f"aero_max={site['best_aerology_score']} combined_max={site['best_combined_score']} "
+        f"fog_lock={site['any_fog_lock']}"
+    )
+
+
+def _format_ceiling_margin(h: dict[str, Any]) -> str:
+    """Format ceiling margin in meters or 'n/a' when unavailable."""
+    margin = h.get("ceiling_margin_m")
+    return f"{margin:.0f}m" if isinstance(margin, (int, float)) else "n/a"
+
+
 def print_verbose(scored: dict[str, Any]) -> None:
     """Print detailed hour-by-hour breakdown for all sites."""
     _print_horizon_warning(scored)
     _print_elevation_warnings(scored)
     for site in scored["sites"]:
-        tag = "" if site["official"] else " [NON-OFFICIEL]"
-        err_tag = f" [ERR:{','.join(site['failed_models'])}]" if site.get("failed_models") else ""
-        unavail_tag = (
-            f" [UNAVAIL:{','.join(site['unavailable_models'])}]"
-            if site.get("unavailable_models")
-            else ""
-        )
-        reduced_tag = NO_MESO_BADGE if site.get("no_meso_models") else ""
-        conf_tag = " [LOW_CONF]" if site.get("low_confidence") else ""
-        elev_tag = " [ELEV_MANQUANTE]" if site.get("elevation_missing") else ""
-        print(
-            f"{site['name']}{tag}{err_tag}{unavail_tag}{reduced_tag}{conf_tag}{elev_tag}: "
-            f"feas_max={site['best_feasibility_score']} "
-            f"aero_max={site['best_aerology_score']} combined_max={site['best_combined_score']} "
-            f"fog_lock={site['any_fog_lock']}"
-        )
+        print(_verbose_site_header(site))
         for h in site["hours"]:
-            margin = h.get("ceiling_margin_m")
-            margin_str = f"{margin:.0f}m" if isinstance(margin, (int, float)) else "n/a"
+            margin_str = _format_ceiling_margin(h)
             print(
                 f"  {h['hour']} -> {h['status']:8s}{_hour_tags(h)} feas={h['feasibility_score']:5.1f} "
                 f"aero={h['aerology_score']:5.1f} dir={h['dir_score']:5.1f} vis={h['visibility_score']:5.1f} "
