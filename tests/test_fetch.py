@@ -355,7 +355,7 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
 
     def test_default_sites_file_has_valid_elevation_m(self) -> None:
         sites = load_sites(DEFAULT_SITES_PATH)
-        self.assertEqual(len(sites), 28)
+        self.assertEqual(len(sites), 32)
         for site in sites:
             elev = site.get("elevation_m")
             self.assertIsInstance(elev, int, f"Missing/invalid elevation_m for {site['name']}")
