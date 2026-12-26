@@ -417,6 +417,42 @@ def is_transition_established(
     return established, len(strong_models), pbl_rising
 
 
+def _model_ceiling_margins(
+    row: dict[str, Any],
+    model_elev: float,
+    takeoff_elevation_m: float,
+) -> tuple[float | None, float | None]:
+    """Compute (lcl_margin_m, pbl_margin_m) above takeoff for a single model row."""
+    temp_c = _clean_float(row.get("temp_c"))
+    dewpoint_c = _clean_float(row.get("dewpoint_c"))
+    lcl_margin = (
+        model_elev + max(0.0, 125.0 * (temp_c - dewpoint_c)) - takeoff_elevation_m
+        if temp_c is not None and dewpoint_c is not None
+        else None
+    )
+    pbl_m = _clean_float(row.get("pbl_m"))
+    pbl_margin = (
+        model_elev + pbl_m - takeoff_elevation_m
+        if pbl_m is not None and pbl_m >= 0.0
+        else None
+    )
+    return lcl_margin, pbl_margin
+
+
+def _resolve_ceiling_flags(margin_m: float | None, cfg: ScoringConfig) -> tuple[bool, bool]:
+    """Return (margin_low, margin_critical) flags for a resolved ceiling margin."""
+    if margin_m is None:
+        return False, False
+    if margin_m < cfg.ceiling_margin_marginal_m:
+        return True, True
+    return margin_m < cfg.ceiling_margin_ideal_m, False
+
+
+def _mean_or_none(values: list[float]) -> float | None:
+    """Return rounded mean of non-empty values, or None."""
+    return round(sum(values) / len(values), 1) if values else None
+
+
 def compute_ceiling_clearance(
     model_rows: dict[str, dict[str, Any]],
     takeoff_elevation_m: float | None,
@@ -439,42 +475,22 @@ def compute_ceiling_clearance(
         if model_elev is None:
             missing_elevation_models.append(model)
             continue
-
         if takeoff_elevation_m is None:
             continue
 
-        temp_c = _clean_float(row.get("temp_c"))
-        dewpoint_c = _clean_float(row.get("dewpoint_c"))
-        if temp_c is not None and dewpoint_c is not None:
-            lcl_agl = max(0.0, 125.0 * (temp_c - dewpoint_c))
-            lcl_margins.append(model_elev + lcl_agl - takeoff_elevation_m)
+        lcl_m, pbl_m = _model_ceiling_margins(row, model_elev, takeoff_elevation_m)
+        if lcl_m is not None:
+            lcl_margins.append(lcl_m)
+        if pbl_m is not None:
+            pbl_margins.append(pbl_m)
 
-        pbl_m = _clean_float(row.get("pbl_m"))
-        if pbl_m is not None and pbl_m >= 0.0:
-            pbl_margins.append(model_elev + pbl_m - takeoff_elevation_m)
-
-    missing_unique = sorted(set(missing_elevation_models))
-    lcl_mean = round(sum(lcl_margins) / len(lcl_margins), 1) if lcl_margins else None
-    pbl_mean = round(sum(pbl_margins) / len(pbl_margins), 1) if pbl_margins else None
-
-    if lcl_mean is not None:
-        margin_m = lcl_mean
-        source: str | None = "lcl"
-    elif pbl_mean is not None:
-        margin_m = pbl_mean
-        source = "pbl"
-    else:
-        margin_m = None
-        source = None
-
-    margin_low = False
-    margin_critical = False
-    if margin_m is not None:
-        if margin_m < cfg.ceiling_margin_marginal_m:
-            margin_low = True
-            margin_critical = True
-        elif margin_m < cfg.ceiling_margin_ideal_m:
-            margin_low = True
+    lcl_mean = _mean_or_none(lcl_margins)
+    pbl_mean = _mean_or_none(pbl_margins)
+    margin_m = lcl_mean if lcl_mean is not None else pbl_mean
+    source: str | None = (
+        "lcl" if lcl_mean is not None else ("pbl" if pbl_mean is not None else None)
+    )
+    margin_low, margin_critical = _resolve_ceiling_flags(margin_m, cfg)
 
     return {
         "ceiling_margin_m": margin_m,
@@ -484,7 +500,7 @@ def compute_ceiling_clearance(
         "ceiling_margin_low": margin_low,
         "ceiling_margin_critical": margin_critical,
         "elevation_missing": takeoff_elevation_m is None,
-        "missing_elevation_models": missing_unique,
+        "missing_elevation_models": sorted(set(missing_elevation_models)),
     }
 
 
