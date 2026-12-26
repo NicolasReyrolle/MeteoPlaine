@@ -119,26 +119,8 @@ RUN_LIVE_TESTS=1 PYTHONPATH=src python -m unittest tests/test_integration_live.p
 
 La stratégie de validation sur les journées de vol réelles (journal de vols, snapshots figés, plan de backfill) est documentée dans [tests/fixtures/flights/README.md](tests/fixtures/flights/README.md).
 
-## Améliorations prévues
+## Améliorations et suivi des problèmes
 
-### Priorité haute — fiabilité et corrections de bugs
+Les améliorations prévues, anomalies et demandes d'évolution sont suivies dans les [issues GitHub du dépôt](https://github.com/NicolasReyrolle/MeteoPlaine/issues).
 
-- [x] **Fiabiliser `meteoplaine.fetch`** : remplacer les 112 appels séquentiels (`28 × 4`) sans retry par des requêtes concurrentes bornées et/ou du batching Open-Meteo (multi-modèles / multi-coordonnées) avec retry et backoff exponentiel pour éliminer les timeouts SSL.
-- [ ] **Valider les arguments CLI dans `meteoplaine.fetch`** : vérifier le format `--date` (`YYYY-MM-DD`) et `--start <= --end`.
-- [ ] **Rendre `SOUP_ONLY` atteignable dans `score_hour`** : aujourd'hui, avec les valeurs par défaut (`fog_combined_multiplier=0.45`, `fog_vis_cap=12.0`, `visibility_penalty_weight=0.50`, `min_combined_score=25.0`), le test `combined < 25.0` → `NO_GO` est évalué avant `elif fog_locked and aerology_score >= 60.0: status = "SOUP_ONLY"`. Il faudrait un `aerology_score >= 99.1` (avec couverture complète et `cloud_eff < 88%`) pour atteindre `SOUP_ONLY`, ce qui rend `--include-soup-only` pratiquement inopérant.
-- [ ] **Corriger la logique `PLAFOND_LIMITE` / `clear_hours` dans `summarize_site` et `print_recommendations`** : le tag `PLAFOND_LIMITE` est actuellement du code mort (affiché uniquement dans `recommended`, qui exige déjà `has_clear_window`). Séparer proprement les sites à plafond limite (non `fog_locked` mais `cloud_eff > 80%` ou `vis < 15`) des sites réellement verrouillés sous brouillard.
-
-### Priorité moyenne — modèle de scoring et données
-
-- [ ] **Traiter la disponibilité de `boundary_layer_height` (`pbl_m`)** : `meteofrance_arome_france`, `icon_d2` et `ecmwf_ifs025` renvoient `null` ; seul `gfs_seamless` fournit `pbl_m`. Documenter ou expliciter le rôle de GFS dans `is_transition_established` (qui passe silencieusement `pbl_rising = True` si GFS échoue, et autorise une baisse de 10 %).
-- [ ] **Réévaluer la pénalité cumulée sur les rafales dans `wind_score`** : la multiplication entre l'écart vent/rafale et la rampe `gust_warn_kmh` fait tomber un 15/30 km/h à `29.4/100`, ce qui est peut-être trop sévère en conditions hivernales.
-- [ ] **Aligner les scores `best_*` du JSON exporté** : `score_dataset` calcule `best_feasibility_score` / `best_combined_score` / `best_aerology_score` sur *toutes* les heures y compris `NO_GO`, ce qui peut diverger des valeurs affichées par `print_recommendations` (calculées sur les fenêtres volables).
-- [ ] **Compter les modèles absents dans `low_confidence`** : dans `score_dataset`, un modèle omis des clés `forecasts` figure dans `missing_expected_models` mais n'est pas comptabilisé dans `failed_models` ni `low_confidence`.
-- [ ] **Renseigner `elevation_m` dans `sites-parapente.json`** : le champ est déjà géré par `meteoplaine.fetch` mais absent des 28 fiches ; il sera utile pour intégrer la hauteur de plafond / base nuageuse par rapport au décollage.
-
-### Structuration du projet Python
-
-- [x] Initialiser le dépôt Git et ajouter `requirements.txt` ainsi qu'une configuration `pyproject.toml` (métadonnées, dépendances, `ruff`, `pytest`).
-- [x] Réorganiser le code en package Python (`src/meteoplaine/`).
-- [x] Ajouter une suite de tests unitaires couvrant `sector_score`, `wind_score`, `effective_low_cloud`, `score_hour`, `merge_flyable_windows` et `summarize_site`.
-- [x] Nettoyer les détails mineurs (retour à la ligne en fin de `score.py`).
+Toute anomalie, amélioration ou nouvelle demande doit être ouverte sous forme d'issue GitHub.
