@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from meteoplaine._output import print_recommendations, print_verbose
 from meteoplaine.score import (
     ScoringConfig,
     angle_in_sector,
@@ -16,6 +19,7 @@ from meteoplaine.score import (
     effective_low_cloud,
     merge_flyable_windows,
     parse_sectors,
+    score_dataset,
     score_hour,
     sector_score,
     summarize_site,
@@ -357,6 +361,191 @@ class TestWindowsAndSummary(unittest.TestCase):
         summary = summarize_site(site, self.cfg)
         self.assertFalse(summary["flyable"])
         self.assertEqual(summary["best_status"], "NO_GO")
+
+
+def _null_row(hour: str) -> dict[str, object]:
+    return {
+        "hour": hour,
+        "wind_kmh": None,
+        "gust_kmh": None,
+        "dir_deg": None,
+        "precip_mm": None,
+        "cloud_low_pct": None,
+        "pbl_m": None,
+    }
+
+
+def _valid_row(
+    hour: str,
+    wind_kmh: float = 15.0,
+    gust_kmh: float = 18.0,
+    dir_deg: float = 225.0,
+    precip_mm: float = 0.0,
+    cloud_low_pct: float = 15.0,
+    pbl_m: float = 800.0,
+) -> dict[str, object]:
+    return {
+        "hour": hour,
+        "wind_kmh": wind_kmh,
+        "gust_kmh": gust_kmh,
+        "dir_deg": dir_deg,
+        "precip_mm": precip_mm,
+        "cloud_low_pct": cloud_low_pct,
+        "pbl_m": pbl_m,
+    }
+
+
+class TestNullModelsHandling(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def _dataset(self, forecasts: dict[str, object]) -> dict[str, object]:
+        return {
+            "date": "2026-12-26",
+            "window": "10h-17h",
+            "sites": [
+                {
+                    "name": "Site Test",
+                    "country": "FR",
+                    "drive_min": 25,
+                    "official": True,
+                    "xc_star": False,
+                    "sectors": [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}],
+                    "forecasts": forecasts,
+                }
+            ],
+        }
+
+    def test_arome_only_all_null_is_unavailable_not_failed(self) -> None:
+        data = self._dataset(
+            {
+                "meteofrance_arome_france": [_null_row("12:00"), _null_row("13:00")],
+                "icon_d2": [_valid_row("12:00"), _valid_row("13:00")],
+                "ecmwf_ifs025": [_valid_row("12:00"), _valid_row("13:00")],
+                "gfs_seamless": [_valid_row("12:00"), _valid_row("13:00")],
+            }
+        )
+        scored = score_dataset(data, self.cfg)
+        site = scored["sites"][0]
+
+        self.assertEqual(site["failed_models"], [])
+        self.assertEqual(site["unavailable_models"], ["meteofrance_arome_france"])
+        self.assertEqual(site["missing_expected_models"], ["meteofrance_arome_france"])
+        self.assertFalse(site["low_confidence"])
+        self.assertFalse(site["no_meso_models"])
+        self.assertFalse(site["reduced_confidence"])
+
+        h = site["hours"][0]
+        self.assertTrue(h["arome_missing"])
+        self.assertFalse(h["no_meso_models"])
+        self.assertNotIn("meteofrance_arome_france", h["models_used"])
+        self.assertGreater(h["aerology_score"], 85.0)
+        self.assertEqual(h["status"], "MARGINAL")
+
+    def test_arome_and_icon_all_null_allows_go_with_reduced_confidence(self) -> None:
+        data = self._dataset(
+            {
+                "meteofrance_arome_france": [_null_row("12:00"), _null_row("13:00")],
+                "icon_d2": [_null_row("12:00"), _null_row("13:00")],
+                "ecmwf_ifs025": [_valid_row("12:00"), _valid_row("13:00")],
+                "gfs_seamless": [_valid_row("12:00"), _valid_row("13:00")],
+            }
+        )
+        scored = score_dataset(data, self.cfg)
+        self.assertTrue(scored["no_meso_models"])
+        self.assertTrue(scored["reduced_confidence"])
+        self.assertEqual(
+            scored["unavailable_models"],
+            ["icon_d2", "meteofrance_arome_france"],
+        )
+
+        site = scored["sites"][0]
+        self.assertEqual(site["failed_models"], [])
+        self.assertEqual(
+            site["unavailable_models"],
+            ["icon_d2", "meteofrance_arome_france"],
+        )
+        self.assertFalse(site["low_confidence"])
+        self.assertTrue(site["no_meso_models"])
+        self.assertTrue(site["reduced_confidence"])
+
+        h = site["hours"][0]
+        self.assertEqual(h["models_used"], ["ecmwf_ifs025", "gfs_seamless"])
+        self.assertTrue(h["transition_established"])
+        self.assertTrue(h["no_meso_models"])
+        self.assertTrue(h["reduced_confidence"])
+        self.assertGreater(h["aerology_score"], 85.0)
+        self.assertEqual(h["status"], "GO")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            print_recommendations(scored, self.cfg)
+        out = buf.getvalue()
+        self.assertIn("[ATTENTION] Prevision long terme / confiance reduite", out)
+        self.assertIn("CONFIANCE_REDUITE | SANS_MESO", out)
+        self.assertIn("1. Site Test", out)
+        self.assertNotIn("Donnees incompletes (non classes)", out)
+
+        vbuf = io.StringIO()
+        with redirect_stdout(vbuf):
+            print_verbose(scored)
+        vout = vbuf.getvalue()
+        self.assertIn("[ATTENTION] Prevision long terme / confiance reduite", vout)
+        self.assertIn("[UNAVAIL:icon_d2,meteofrance_arome_france]", vout)
+        self.assertIn("[CONFIANCE_REDUITE | SANS_MESO]", vout)
+
+    def test_partial_null_rows_keeps_valid_hours(self) -> None:
+        data = self._dataset(
+            {
+                "meteofrance_arome_france": [_null_row("12:00"), _valid_row("13:00")],
+                "icon_d2": [_valid_row("12:00"), _valid_row("13:00")],
+                "ecmwf_ifs025": [_valid_row("12:00"), _valid_row("13:00")],
+                "gfs_seamless": [_valid_row("12:00"), _valid_row("13:00")],
+            }
+        )
+        scored = score_dataset(data, self.cfg)
+        site = scored["sites"][0]
+        self.assertEqual(site["unavailable_models"], [])
+        self.assertNotIn("meteofrance_arome_france", site["hours"][0]["models_used"])
+        self.assertIn("meteofrance_arome_france", site["hours"][1]["models_used"])
+
+    def test_null_meso_plus_one_technical_error_keeps_low_conf_false(self) -> None:
+        data = self._dataset(
+            {
+                "meteofrance_arome_france": [_null_row("12:00")],
+                "icon_d2": [_null_row("12:00")],
+                "ecmwf_ifs025": {"error": "timeout"},
+                "gfs_seamless": [_valid_row("12:00")],
+            }
+        )
+        scored = score_dataset(data, self.cfg)
+        site = scored["sites"][0]
+        self.assertEqual(site["failed_models"], ["ecmwf_ifs025"])
+        self.assertEqual(
+            site["unavailable_models"],
+            ["icon_d2", "meteofrance_arome_france"],
+        )
+        self.assertFalse(site["low_confidence"])
+        self.assertTrue(site["no_meso_models"])
+
+    def test_score_hour_skips_none_wind_and_dir_values(self) -> None:
+        sectors = [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}]
+        rows = {
+            "meteofrance_arome_france": {
+                "hour": "12:00",
+                "wind_kmh": None,
+                "gust_kmh": None,
+                "dir_deg": None,
+                "precip_mm": None,
+                "cloud_low_pct": None,
+                "pbl_m": None,
+            },
+            "ecmwf_ifs025": _valid_row("12:00", wind_kmh=15.0, gust_kmh=18.0, dir_deg=225.0),
+            "gfs_seamless": _valid_row("12:00", wind_kmh=15.0, gust_kmh=18.0, dir_deg=225.0),
+        }
+        res = score_hour("12:00", rows, sectors, [600.0], [], False, 20, self.cfg)
+        self.assertEqual(res["dir_score"], 100.0)
+        self.assertGreater(res["aerology_score"], 80.0)
 
 
 if __name__ == "__main__":
