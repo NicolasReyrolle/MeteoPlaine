@@ -22,6 +22,10 @@ Order: safety and platform policy > explicit user request > this file and `.gith
 
 **Data flow**: `meteoplaine-fetch --date YYYY-MM-DD` → concurrent Open-Meteo batch requests → `meteo_plaine_<date>.json` → `meteoplaine-score <file>` → ranked site recommendations on stdout.
 
+## Git workflow
+
+Always work on a dedicated branch, never directly on `main`. Branch naming: `<type>/<short-description>` or `<type>/issue-<n>-<short-description>` (e.g. `feat/issue-21-relative-date-cli`, `fix/score-missing-models`). Open a pull request to merge back to `main`.
+
 ## Development commands
 
 - Setup (Windows): `.\.venv\Scripts\Activate.ps1`
