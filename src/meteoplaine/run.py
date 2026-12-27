@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import time
 from pathlib import Path
 from typing import Any
 
+from meteoplaine._dateutil import parse_date
 from meteoplaine._pathguard import validate_cwd_path
 from meteoplaine.fetch import (
     DEFAULT_SITES_PATH,
@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument(
         "--date",
         default="today",
-        help="Target date: YYYY-MM-DD, 'today' or 'tomorrow' (default: today)",
+        help="Target date: YYYY-MM-DD, 'today', 'tomorrow', 'D', or 'D+N' (e.g. D+2)",
     )
     parser.add_argument(
         "--max-age",
@@ -92,11 +92,10 @@ def main() -> None:
 
     forecasts_dir = validate_cwd_path(args.forecasts_dir, "--forecasts-dir")
 
-    aliases = {"today": 0, "tomorrow": 1}
-    if args.date in aliases:
-        date = (datetime.date.today() + datetime.timedelta(days=aliases[args.date])).isoformat()
-    else:
-        date = args.date
+    try:
+        date = parse_date(args.date)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     forecast_file = ensure_forecast(date, forecasts_dir, args.max_age, max_drive=args.max_drive)
 

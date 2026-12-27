@@ -58,6 +58,9 @@ meteoplaine-run
 # Demain
 meteoplaine-run --date tomorrow
 
+# Dans 2 jours
+meteoplaine-run --date D+2
+
 # Date explicite
 meteoplaine-run --date 2026-12-20
 ```
@@ -66,7 +69,7 @@ Le fetch n'est déclenché que si le fichier `forecasts/meteo_plaine_<date>.json
 
 Options principales :
 
-- `--date DATE` : date cible (`YYYY-MM-DD`, `today` ou `tomorrow`, défaut `today`).
+- `--date DATE` : date cible (`YYYY-MM-DD`, `today`, `tomorrow`, `D`, ou `D+N` comme `D+2` pour dans 2 jours, défaut `today`).
 - `--max-age H` : re-fetch si le fichier est plus vieux que `H` heures (défaut `3`).
 - `--forecasts-dir PATH` : répertoire de cache des prévisions (défaut `forecasts/`).
 - `--max-drive MIN` : filtre sur le temps de trajet maximal.
@@ -89,6 +92,7 @@ meteoplaine-score forecasts/meteo_plaine_2026-12-20.json --fog-lock-pct 80 --ver
 
 Options de `meteoplaine-fetch` :
 
+- `--date DATE` : date cible (`YYYY-MM-DD`, `today`, `tomorrow`, `D`, ou `D+N`).
 - `--start 10` / `--end 17` : fenêtre horaire (fuseau `Europe/Paris`, défaut `10h-17h`).
 - `--models ...` : liste des modèles Open-Meteo (`meteofrance_arome_france`, `icon_d2`, `ecmwf_ifs025`, `gfs_seamless`).
 - `--sites-file PATH` : chemin vers le fichier de sites (défaut `sites-parapente.json` à la racine du dépôt).
