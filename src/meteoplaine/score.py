@@ -87,6 +87,10 @@ class ScoringConfig:
     transition_wind_kmh: float = 11.0
     transition_min_models: int = 2
     transition_aero_multiplier: float = 0.88
+    # Minimum ratio between current and previous mean boundary layer height (PBL, AGL).
+    # In Open-Meteo, only gfs_seamless provides boundary_layer_height (AROME/ICON-D2/ECMWF
+    # return null). 0.9 allows a 10% hour-to-hour drop; higher values are stricter.
+    transition_pbl_min_ratio: float = 0.9
     target_wind_min_kmh: float = 10.0
     target_wind_max_kmh: float = 22.0
     low_wind_dir_damping_kmh: float = 12.0
@@ -251,8 +255,15 @@ def is_transition_established(
     model_rows: dict[str, dict[str, Any]],
     prev_pbl_values: list[float],
     cfg: ScoringConfig,
-) -> tuple[bool, int, bool]:
-    """Check whether wind transition is genuinely established across models."""
+) -> tuple[bool, int, bool | None]:
+    """Check whether wind transition is genuinely established across models.
+
+    In Open-Meteo payloads, only `gfs_seamless` currently provides `boundary_layer_height`
+    (`pbl_m`); `meteofrance_arome_france`, `icon_d2`, and `ecmwf_ifs025` return `null`.
+    When `pbl_m` is missing for the current or previous hour, `pbl_rising` is `None`
+    (neutral / non-blocking) so callers can surface the unavailable check explicitly.
+    A drop tolerance is controlled by `cfg.transition_pbl_min_ratio` (default 0.9, i.e. -10%).
+    """
     strong_models = [
         m
         for m, row in model_rows.items()
@@ -266,13 +277,15 @@ def is_transition_established(
         for row in model_rows.values()
         if (p := _clean_float(row.get("pbl_m"))) is not None and p >= 0.0
     ]
-    pbl_rising = True
+    pbl_rising: bool | None = None
     if prev_pbl_values and curr_pbl:
         pbl_rising = (sum(curr_pbl) / len(curr_pbl)) >= (
-            sum(prev_pbl_values) / len(prev_pbl_values) * 0.9
+            sum(prev_pbl_values) / len(prev_pbl_values) * cfg.transition_pbl_min_ratio
         )
 
-    established = len(strong_models) >= cfg.transition_min_models and has_meso and pbl_rising
+    established = (
+        len(strong_models) >= cfg.transition_min_models and has_meso and (pbl_rising is not False)
+    )
     return established, len(strong_models), pbl_rising
 
 
@@ -379,6 +392,10 @@ def score_hour(
         visibility_score = 0.0
     visibility_score = round(visibility_score, 1)
 
+    pbl_available = any(
+        (p := _clean_float(row.get("pbl_m"))) is not None and p >= 0.0
+        for row in model_rows.values()
+    )
     established, strong_count, pbl_rising = is_transition_established(
         model_rows, prev_pbl_values, cfg
     )
@@ -431,7 +448,6 @@ def score_hour(
         or meso_both_off_sector
         or aerology_score < cfg.min_aero_score
         or (not established and aerology_score < cfg.min_unestablished_aero)
-        or combined < cfg.min_combined_score
         or max_gust > cfg.hard_max_gust_kmh + cfg.gust_hard_margin_kmh
         or gust_consensus_breach
         or median_gust > cfg.hard_max_gust_kmh
@@ -443,6 +459,8 @@ def score_hour(
         status = "NO_GO"
     elif fog_locked and aerology_score >= 60.0:
         status = "SOUP_ONLY"
+    elif combined < cfg.min_combined_score:
+        status = "NO_GO"
     elif (
         not fog_severe
         and not ceiling_margin_low
@@ -496,6 +514,7 @@ def score_hour(
         "cloud_rule": cloud_reason,
         "transition_established": established,
         "strong_models_count": strong_count,
+        "pbl_available": pbl_available,
         "pbl_rising": pbl_rising,
         "max_precip_mm": round(max_precip, 2),
         "max_gust_kmh": round(max_gust, 1),
@@ -599,6 +618,9 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
             if m not in forecasts or m in failed_unique or m in unavailable_unique
         ]
         missing_model_elev_models = sorted(missing_model_elev_set)
+        pbl_missing = bool(hours_scored) and any(
+            not h.get("pbl_available", False) for h in hours_scored
+        )
 
         scored_sites.append(
             {
@@ -608,6 +630,7 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
                 "elevation_m": takeoff_elev,
                 "elevation_missing": takeoff_elev is None,
                 "missing_model_elevation_models": missing_model_elev_models,
+                "pbl_missing": pbl_missing,
                 "official": bool(site.get("official", True)),
                 "xc_star": bool(site.get("xc_star", False)),
                 "failed_models": failed_unique,
@@ -636,6 +659,7 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         for s in scored_sites
         if s.get("missing_model_elevation_models")
     }
+    sites_missing_pbl = sorted(str(s["name"]) for s in scored_sites if s.get("pbl_missing"))
     return {
         "date": data.get("date"),
         "window": data.get("window"),
@@ -644,6 +668,7 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         "unavailable_models": dataset_unavailable,
         "sites_missing_elevation": sites_missing_elevation,
         "missing_model_elevations": missing_model_elevations,
+        "sites_missing_pbl": sites_missing_pbl,
         "config": cfg.__dict__,
         "sites": scored_sites,
     }
@@ -783,6 +808,7 @@ def main() -> None:
     parser.add_argument("--fog-mult", type=float, default=0.45)
     parser.add_argument("--transition-wind", type=float, default=11.0)
     parser.add_argument("--transition-aero-mult", type=float, default=0.88)
+    parser.add_argument("--transition-pbl-min-ratio", type=float, default=0.9)
     parser.add_argument("--wind-weight", type=float, default=0.80)
     parser.add_argument("--dir-weight", type=float, default=0.20)
     parser.add_argument("--vis-weight", type=float, default=0.50)
@@ -825,6 +851,7 @@ def main() -> None:
         fog_combined_multiplier=args.fog_mult,
         transition_wind_kmh=args.transition_wind,
         transition_aero_multiplier=args.transition_aero_mult,
+        transition_pbl_min_ratio=args.transition_pbl_min_ratio,
         wind_weight=args.wind_weight,
         dir_weight=args.dir_weight,
         visibility_penalty_weight=args.vis_weight,
