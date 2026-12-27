@@ -56,7 +56,12 @@ class TestLiveIntegration(unittest.TestCase):
             self.assertIn("hours", site)
             for hour in site["hours"]:
                 self.assertIn(hour["status"], STATUS_PRIORITY)
-                for key in ("aerology_score", "visibility_score", "combined_score", "feasibility_score"):
+                for key in (
+                    "aerology_score",
+                    "visibility_score",
+                    "combined_score",
+                    "feasibility_score",
+                ):
                     self.assertGreaterEqual(hour[key], 0.0)
                     self.assertLessEqual(hour[key], 100.0)
 
