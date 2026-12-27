@@ -41,6 +41,17 @@ More detailed, path-scoped rules live under `.github/instructions/` and are auto
 - [commit-messages.instructions.md](instructions/commit-messages.instructions.md) - Conventional Commits policy
 - [coding-workflow.instructions.md](instructions/coding-workflow.instructions.md) - `src/**`, `tests/**` (before/during/after coding, size and complexity limits, `ScoringConfig` placement, validation scope)
 
+## Issue creation
+
+Every GitHub issue must have the `Priority` and `Effort` fields set via the GitHub issue fields API (`PATCH /repos/{owner}/{repo}/issues/{number}` with `issue_field_values`). Do not put priority or effort in the issue body.
+
+- **Priority** : `High` (bloquant ou impact fort sur l'usage quotidien), `Medium` (amélioration utile), `Low` (nice-to-have ou exploratoire).
+- **Effort** : `High` (> 1 jour), `Medium` (quelques heures à 1 jour), `Low` (< 2 heures).
+
+Field IDs for this repository: `Priority` = `51979664`, `Effort` = `51979667`. Values are string option names (`"High"`, `"Medium"`, `"Low"`).
+
+If the priority or effort cannot be determined confidently, state an explicit assumption and explain the reasoning.
+
 ## Definition of done
 
 A task is complete when all of the following are true:
