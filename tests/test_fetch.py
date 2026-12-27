@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import contextlib
 import http.client
 import io
 import json
 import ssl
 import sys
+import tempfile
 import unittest
 import urllib.error
 import urllib.parse
 from email.message import Message
 from pathlib import Path
 from typing import Any, Self, cast
+from unittest.mock import patch
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
@@ -24,6 +27,7 @@ from meteoplaine.fetch import (
     fetch_batch_model,
     is_retryable_error,
     load_sites,
+    main,
     request_json_with_retry,
     retry_delay_seconds,
 )
@@ -390,6 +394,84 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
             self.assertIsInstance(elev, int, f"Missing/invalid elevation_m for {site['name']}")
             self.assertNotIsInstance(elev, bool, f"Invalid bool elevation_m for {site['name']}")
             self.assertGreater(elev, 0, f"Non-positive elevation_m for {site['name']}")
+
+
+class TestMainCliValidation(unittest.TestCase):
+    def _run_main_expecting_error(self, argv: list[str]) -> str:
+        stderr = io.StringIO()
+        with (
+            patch("sys.argv", ["meteoplaine-fetch", *argv]),
+            patch("meteoplaine.fetch.fetch_all_forecasts") as mock_fetch,
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            main()
+        self.assertEqual(ctx.exception.code, 2)
+        mock_fetch.assert_not_called()
+        return stderr.getvalue()
+
+    def test_invalid_date_format_rejected(self) -> None:
+        for bad_date in ("not-a-date", "20261227", "2026-1-5", "2026/12/27"):
+            with self.subTest(date=bad_date):
+                err = self._run_main_expecting_error(["--date", bad_date])
+                self.assertIn("--date must be in YYYY-MM-DD format", err)
+
+    def test_invalid_calendar_date_rejected(self) -> None:
+        for bad_date in ("2026-02-30", "2026-13-01", "2026-00-10"):
+            with self.subTest(date=bad_date):
+                err = self._run_main_expecting_error(["--date", bad_date])
+                self.assertIn("--date is not a valid calendar date", err)
+
+    def test_invalid_start_bounds_rejected(self) -> None:
+        for start in ("-1", "24"):
+            with self.subTest(start=start):
+                err = self._run_main_expecting_error(["--date", "2026-12-27", "--start", start])
+                self.assertIn("--start must be between 0 and 23", err)
+
+    def test_invalid_end_bounds_rejected(self) -> None:
+        for end in ("-1", "24"):
+            with self.subTest(end=end):
+                err = self._run_main_expecting_error(["--date", "2026-12-27", "--end", end])
+                self.assertIn("--end must be between 0 and 23", err)
+
+    def test_start_greater_than_end_rejected(self) -> None:
+        err = self._run_main_expecting_error(
+            ["--date", "2026-12-27", "--start", "18", "--end", "10"]
+        )
+        self.assertIn("--start must be <= --end", err)
+
+    def test_valid_date_and_hour_bounds_accepted(self) -> None:
+        for start, end in (("0", "23"), ("12", "12")):
+            with (
+                self.subTest(start=start, end=end),
+                tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp,
+            ):
+                out_file = Path(tmp) / "out.json"
+                with (
+                    patch(
+                        "sys.argv",
+                        [
+                            "meteoplaine-fetch",
+                            "--date",
+                            "2026-12-27",
+                            "--start",
+                            start,
+                            "--end",
+                            end,
+                            "-o",
+                            str(out_file),
+                        ],
+                    ),
+                    patch("meteoplaine.fetch.load_sites", return_value=[]),
+                    patch(
+                        "meteoplaine.fetch.fetch_all_forecasts",
+                        return_value=([], 0, 0),
+                    ) as mock_fetch,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    main()
+                mock_fetch.assert_called_once()
+                self.assertTrue(out_file.exists())
 
 
 if __name__ == "__main__":
