@@ -648,10 +648,7 @@ def score_hour(
 
     aerology_score = round(aerology_score, 1)
     vis_w = max(0.0, min(0.85, cfg.visibility_penalty_weight))
-    combined = (
-        aerology_score * (1.0 - vis_w)
-        + visibility_score * vis_w
-    ) * coverage_factor
+    combined = (aerology_score * (1.0 - vis_w) + visibility_score * vis_w) * coverage_factor
 
     ceiling_info = compute_ceiling_clearance(
         model_rows,
