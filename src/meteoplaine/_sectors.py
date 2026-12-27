@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -159,7 +160,7 @@ def sector_score(
         dist = circular_distance_to_sector(dir_deg, min_deg, max_deg)
         min_dist = min(min_dist, dist)
 
-        if dist == 0.0:
+        if math.isclose(dist, 0.0, abs_tol=1e-9):
             raw = 100.0
         elif dist <= falloff:
             raw = floor + (100.0 - floor) * (1.0 - dist / falloff)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
@@ -435,7 +436,7 @@ def score_hour(
         or gust_consensus_breach
         or median_gust > cfg.hard_max_gust_kmh
         or fog_hard
-        or visibility_score == 0.0
+        or math.isclose(visibility_score, 0.0, abs_tol=1e-9)
         or (fog_locked and cloud_eff >= 88.0)
         or ceiling_margin_critical
     ):
