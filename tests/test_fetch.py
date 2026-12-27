@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import http.client
 import io
 import json
@@ -414,7 +415,7 @@ class TestMainCliValidation(unittest.TestCase):
         for bad_date in ("not-a-date", "20261227", "2026-1-5", "2026/12/27"):
             with self.subTest(date=bad_date):
                 err = self._run_main_expecting_error(["--date", bad_date])
-                self.assertIn("--date must be in YYYY-MM-DD format", err)
+                self.assertIn("--date must be", err)
 
     def test_invalid_calendar_date_rejected(self) -> None:
         for bad_date in ("2026-02-30", "2026-13-01", "2026-00-10"):
@@ -472,6 +473,32 @@ class TestMainCliValidation(unittest.TestCase):
                     main()
                 mock_fetch.assert_called_once()
                 self.assertTrue(out_file.exists())
+
+    def test_relative_date_D_plus_N_accepted(self) -> None:
+        """D, D+0, D+1, today, tomorrow should all be accepted and resolved to YYYY-MM-DD."""
+        for alias in ("D", "D+0", "D+1", "D+2", "today", "tomorrow"):
+            with (
+                self.subTest(alias=alias),
+                tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp,
+            ):
+                out_file = Path(tmp) / "out.json"
+                with (
+                    patch(
+                        "sys.argv",
+                        ["meteoplaine-fetch", "--date", alias, "-o", str(out_file)],
+                    ),
+                    patch("meteoplaine.fetch.load_sites", return_value=[]),
+                    patch(
+                        "meteoplaine.fetch.fetch_all_forecasts",
+                        return_value=([], 0, 0),
+                    ) as mock_fetch,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    main()
+                mock_fetch.assert_called_once()
+                # Resolved date must be a valid ISO date.
+                call_date = mock_fetch.call_args[0][2]
+                datetime.date.fromisoformat(call_date)
 
 
 if __name__ == "__main__":

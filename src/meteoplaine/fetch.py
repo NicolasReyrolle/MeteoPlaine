@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import datetime
 import http.client
 import json
 import os
 import random
-import re
 import ssl
 import sys
 import time
@@ -20,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
+from meteoplaine._dateutil import parse_date
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 
 MODELS = [
@@ -415,7 +414,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Fetch hourly Open-Meteo data for paragliding plain sites."
     )
-    parser.add_argument("--date", required=True, help="Target date in YYYY-MM-DD format")
+    parser.add_argument(
+        "--date",
+        required=True,
+        help="Target date: YYYY-MM-DD, 'today', 'tomorrow', 'D', or 'D+N' (e.g. D+2)",
+    )
     parser.add_argument("--start", type=int, default=10, help="Start hour (default: 10)")
     parser.add_argument("--end", type=int, default=17, help="End hour (default: 17)")
     parser.add_argument("--models", nargs="+", default=MODELS, help="Open-Meteo model names")
@@ -470,12 +473,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
-        parser.error("--date must be in YYYY-MM-DD format")
     try:
-        datetime.date.fromisoformat(args.date)
-    except ValueError:
-        parser.error(f"--date is not a valid calendar date: {args.date!r}")
+        args.date = parse_date(args.date)
+    except ValueError as exc:
+        parser.error(str(exc))
     if not (0 <= args.start <= 23):
         parser.error("--start must be between 0 and 23")
     if not (0 <= args.end <= 23):
