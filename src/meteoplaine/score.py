@@ -448,7 +448,6 @@ def score_hour(
         or meso_both_off_sector
         or aerology_score < cfg.min_aero_score
         or (not established and aerology_score < cfg.min_unestablished_aero)
-        or combined < cfg.min_combined_score
         or max_gust > cfg.hard_max_gust_kmh + cfg.gust_hard_margin_kmh
         or gust_consensus_breach
         or median_gust > cfg.hard_max_gust_kmh
@@ -460,6 +459,8 @@ def score_hour(
         status = "NO_GO"
     elif fog_locked and aerology_score >= 60.0:
         status = "SOUP_ONLY"
+    elif combined < cfg.min_combined_score:
+        status = "NO_GO"
     elif (
         not fog_severe
         and not ceiling_margin_low
