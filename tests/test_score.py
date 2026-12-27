@@ -250,6 +250,127 @@ class TestScoreHour(unittest.TestCase):
         self.assertTrue(res["fog_hard"])
         self.assertEqual(res["status"], "NO_GO")
 
+    def test_fog_locked_good_aerology_below_88_is_soup_only(self) -> None:
+        # Both meso models >= 85% lock fog; ECMWF at 76% keeps mean cloud_eff = 82.7% < 88%
+        # (GFS clearing is ignored). combined_score stays < 25.0 due to fog penalty,
+        # yet status must be SOUP_ONLY.
+        rows = {
+            "meteofrance_arome_france": _model_row(
+                wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=86.0
+            ),
+            "icon_d2": _model_row(
+                wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=86.0
+            ),
+            "ecmwf_ifs025": _model_row(
+                wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=76.0
+            ),
+            "gfs_seamless": _model_row(
+                wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=10.0
+            ),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["fog_locked"])
+        self.assertFalse(res["fog_hard"])
+        self.assertLess(res["cloud_low_eff_pct"], 88.0)
+        self.assertGreaterEqual(res["aerology_score"], 60.0)
+        self.assertLess(res["combined_score"], self.cfg.min_combined_score)
+        self.assertEqual(res["status"], "SOUP_ONLY")
+
+    def test_fog_locked_cloud_at_or_above_88_stays_no_go(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(cloud_low_pct=88.0),
+            "icon_d2": _model_row(cloud_low_pct=89.0),
+            "ecmwf_ifs025": _model_row(cloud_low_pct=87.0),
+            "gfs_seamless": _model_row(cloud_low_pct=10.0),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["fog_locked"])
+        self.assertGreaterEqual(res["cloud_low_eff_pct"], 88.0)
+        self.assertEqual(res["status"], "NO_GO")
+
+    def test_fog_locked_weak_aerology_stays_no_go(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(
+                wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=86.0
+            ),
+            "icon_d2": _model_row(
+                wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=86.0
+            ),
+            "ecmwf_ifs025": _model_row(
+                wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=76.0
+            ),
+            "gfs_seamless": _model_row(
+                wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=10.0
+            ),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["fog_locked"])
+        self.assertLess(res["cloud_low_eff_pct"], 88.0)
+        self.assertLess(res["aerology_score"], 60.0)
+        self.assertEqual(res["status"], "NO_GO")
+
+    def test_soup_only_blocked_by_hard_precip(self) -> None:
+        rows = {
+            "meteofrance_arome_france": _model_row(precip_mm=0.6, cloud_low_pct=86.0),
+            "icon_d2": _model_row(precip_mm=0.6, cloud_low_pct=86.0),
+            "ecmwf_ifs025": _model_row(precip_mm=0.6, cloud_low_pct=76.0),
+            "gfs_seamless": _model_row(precip_mm=0.6, cloud_low_pct=10.0),
+        }
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res["fog_locked"])
+        self.assertGreaterEqual(res["aerology_score"], 60.0)
+        self.assertEqual(res["status"], "NO_GO")
+
+    def test_include_soup_only_shows_window_in_recommendations(self) -> None:
+        rows = {
+            "meteofrance_arome_france": [
+                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=86.0)
+            ],
+            "icon_d2": [
+                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=86.0)
+            ],
+            "ecmwf_ifs025": [
+                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=76.0)
+            ],
+            "gfs_seamless": [
+                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=10.0)
+            ],
+        }
+        data = {
+            "date": "2026-12-26",
+            "window": "10h-17h",
+            "sites": [
+                {
+                    "name": "Site Brouillard",
+                    "country": "FR",
+                    "drive_min": 25,
+                    "official": True,
+                    "xc_star": False,
+                    "sectors": self.sectors,
+                    "forecasts": rows,
+                }
+            ],
+        }
+        cfg_default = ScoringConfig(include_soup_only=False)
+        scored_default = score_dataset(data, cfg_default)
+        self.assertEqual(scored_default["sites"][0]["hours"][0]["status"], "SOUP_ONLY")
+        buf_default = io.StringIO()
+        with redirect_stdout(buf_default):
+            print_recommendations(scored_default, cfg_default)
+        out_default = buf_default.getvalue()
+        self.assertNotIn("Sous plafond / brouillard uniquement", out_default)
+        self.assertIn("Non recommandes (1) : Site Brouillard", out_default)
+
+        cfg_soup = ScoringConfig(include_soup_only=True)
+        scored_soup = score_dataset(data, cfg_soup)
+        buf_soup = io.StringIO()
+        with redirect_stdout(buf_soup):
+            print_recommendations(scored_soup, cfg_soup)
+        out_soup = buf_soup.getvalue()
+        self.assertIn("Sous plafond / brouillard uniquement (1)", out_soup)
+        self.assertIn("Site Brouillard", out_soup)
+        self.assertIn("12:00-13:00", out_soup)
+
     def test_isolated_gfs_gust_spike_allows_go(self) -> None:
         rows = {
             "meteofrance_arome_france": _model_row(wind_kmh=14.0, gust_kmh=20.0, cloud_low_pct=10.0),
