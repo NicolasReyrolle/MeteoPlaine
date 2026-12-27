@@ -11,8 +11,12 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from _score_helpers import (
-    model_row as _model_row,
     all_models as _all_models,
+)
+from _score_helpers import (
+    model_row as _model_row,
+)
+from _score_helpers import (
     valid_row as _valid_row,
 )
 
