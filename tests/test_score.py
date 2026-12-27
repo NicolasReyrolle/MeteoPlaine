@@ -27,6 +27,7 @@ from meteoplaine.score import (
     circular_distance_to_sector,
     effective_gusts,
     effective_low_cloud,
+    is_transition_established,
     merge_flyable_windows,
     parse_sectors,
     score_dataset,
@@ -190,6 +191,157 @@ class TestEffectiveGusts(unittest.TestCase):
         gusts, gfs_ignored, _ = effective_gusts(rows, self.cfg)
         self.assertFalse(gfs_ignored)
         self.assertEqual(gusts, [40.0])
+
+
+class TestIsTransitionEstablished(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def _rows(self, **model_winds: float) -> dict[str, dict[str, object]]:
+        """Build model_rows with only wind_kmh set (pbl_m=None unless overridden)."""
+        return {m: {"wind_kmh": w, "pbl_m": None} for m, w in model_winds.items()}
+
+    def test_sufficient_wind_no_pbl_data_is_established(self) -> None:
+        # 4 models above threshold, no PBL available → pbl_rising=None, established
+        rows = self._rows(
+            meteofrance_arome_france=12.0,
+            icon_d2=14.0,
+            ecmwf_ifs025=13.0,
+            gfs_seamless=15.0,
+        )
+        est, count, pbl_rising = is_transition_established(rows, [], self.cfg)
+        self.assertTrue(est)
+        self.assertEqual(count, 4)
+        self.assertIsNone(pbl_rising)
+
+    def test_insufficient_wind_models_is_not_established(self) -> None:
+        # Only 1 model above threshold (need ≥2)
+        rows = self._rows(
+            meteofrance_arome_france=5.0,
+            icon_d2=12.0,
+            ecmwf_ifs025=4.0,
+            gfs_seamless=6.0,
+        )
+        est, count, _ = is_transition_established(rows, [], self.cfg)
+        self.assertFalse(est)
+        self.assertEqual(count, 1)
+
+    def test_pbl_drop_below_ratio_blocks_transition(self) -> None:
+        # PBL drops 200 → 150 m (ratio 0.75 < 0.9) with low previous PBL → not a retreat
+        rows = {
+            "meteofrance_arome_france": {"wind_kmh": 12.0, "pbl_m": None},
+            "icon_d2": {"wind_kmh": 14.0, "pbl_m": None},
+            "gfs_seamless": {"wind_kmh": 13.0, "pbl_m": 150.0},
+        }
+        est, _, pbl_rising = is_transition_established(rows, [200.0], self.cfg)
+        self.assertFalse(pbl_rising)
+        self.assertFalse(est)
+
+    def test_pbl_stable_within_ratio_is_established(self) -> None:
+        # PBL drops 200 → 185 m (ratio 0.925 ≥ 0.9) → pbl_rising=True
+        rows = {
+            "gfs_seamless": {"wind_kmh": 14.0, "pbl_m": 185.0},
+            "meteofrance_arome_france": {"wind_kmh": 12.0, "pbl_m": None},
+            "icon_d2": {"wind_kmh": 11.0, "pbl_m": None},
+        }
+        est, _, pbl_rising = is_transition_established(rows, [200.0], self.cfg)
+        self.assertTrue(pbl_rising)
+        self.assertTrue(est)
+
+    def test_late_afternoon_retreat_bypasses_ratio_check(self) -> None:
+        # PBL drops 555 → 345 m (ratio 0.62 < 0.9) but prev ≥ 400 m → late-afternoon retreat
+        # pbl_rising should be None (neutral), not False, and transition established
+        rows = {
+            "meteofrance_arome_france": {"wind_kmh": 11.2, "pbl_m": None},
+            "icon_d2": {"wind_kmh": 12.9, "pbl_m": None},
+            "ecmwf_ifs025": {"wind_kmh": 13.7, "pbl_m": None},
+            "gfs_seamless": {"wind_kmh": 17.0, "pbl_m": 345.0},
+        }
+        est, count, pbl_rising = is_transition_established(rows, [555.0], self.cfg)
+        self.assertIsNone(pbl_rising)
+        self.assertTrue(est)
+        self.assertEqual(count, 4)
+
+    def test_late_afternoon_retreat_disabled_when_threshold_zero(self) -> None:
+        # With established_min_m=0, the late-afternoon bypass is disabled
+        cfg_no_bypass = ScoringConfig(transition_pbl_established_min_m=0.0)
+        rows = {
+            "meteofrance_arome_france": {"wind_kmh": 11.2, "pbl_m": None},
+            "icon_d2": {"wind_kmh": 12.9, "pbl_m": None},
+            "gfs_seamless": {"wind_kmh": 17.0, "pbl_m": 345.0},
+        }
+        est, _, pbl_rising = is_transition_established(rows, [555.0], cfg_no_bypass)
+        self.assertFalse(pbl_rising)
+        self.assertFalse(est)
+
+    def test_pbl_still_rising_above_established_threshold_is_not_bypass(self) -> None:
+        # PBL rises 500 → 600 m (prev ≥ 400 m but curr > prev) → not a retreat → normal check
+        rows = {
+            "gfs_seamless": {"wind_kmh": 13.0, "pbl_m": 600.0},
+            "meteofrance_arome_france": {"wind_kmh": 12.0, "pbl_m": None},
+            "icon_d2": {"wind_kmh": 11.0, "pbl_m": None},
+        }
+        est, _, pbl_rising = is_transition_established(rows, [500.0], self.cfg)
+        # curr_mean (600) >= prev_mean (500), so pbl_rising=True, not None
+        self.assertTrue(pbl_rising)
+        self.assertTrue(est)
+
+
+class TestScoreHourPblRetreat(unittest.TestCase):
+    """Regression test for issue #37: late-afternoon PBL decline must not force NO_GO."""
+
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+        # SE sector matching dir_deg=111
+        self.sectors = [{"min_deg": 90.0, "max_deg": 135.0, "role": "primary"}]
+
+    def test_volmerange_16h_pbl_retreat_is_not_no_go(self) -> None:
+        # Reproduces 2026-11-28 Volmerange 16h:
+        # 4 models with wind 11.2–17.0 km/h, prev PBL (15h GFS) = 555 m, curr GFS = 345 m.
+        # Before fix: pbl_rising=False → established=False → aero*0.88 → NO_GO.
+        # After fix: late-afternoon retreat bypassed → established=True → MARGINAL.
+        model_rows = {
+            "meteofrance_arome_france": {
+                "wind_kmh": 11.2,
+                "gust_kmh": 30.6,
+                "dir_deg": 111.0,
+                "cloud_low_pct": 0.0,
+                "precip_mm": 0.0,
+                "pbl_m": None,
+            },
+            "icon_d2": {
+                "wind_kmh": 12.9,
+                "gust_kmh": 32.8,
+                "dir_deg": 108.0,
+                "cloud_low_pct": 0.0,
+                "precip_mm": 0.0,
+                "pbl_m": None,
+            },
+            "ecmwf_ifs025": {
+                "wind_kmh": 13.7,
+                "gust_kmh": 30.2,
+                "dir_deg": 117.0,
+                "cloud_low_pct": 0.0,
+                "precip_mm": 0.0,
+                "pbl_m": None,
+            },
+            "gfs_seamless": {
+                "wind_kmh": 17.0,
+                "gust_kmh": 35.3,
+                "dir_deg": 111.0,
+                "cloud_low_pct": 0.0,
+                "precip_mm": 0.0,
+                "pbl_m": 345.0,
+            },
+        }
+        # prev_pbl from 15h GFS
+        prev_pbl = [555.0]
+        res = score_hour("16:00", model_rows, self.sectors, prev_pbl, [], False, 20, self.cfg)
+        self.assertTrue(res["transition_established"])
+        self.assertIsNone(res["pbl_rising"])
+        # Aerology score must NOT have been multiplied by transition_aero_multiplier (0.88):
+        # without penalisation, aero ≥ 30.0 (was 28.4 before the fix)
+        self.assertGreaterEqual(res["aerology_score"], 30.0)
 
 
 class TestScoreHour(unittest.TestCase):

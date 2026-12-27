@@ -204,17 +204,18 @@ class TestPblAvailability(unittest.TestCase):
 
     def test_gfs_only_pbl_marks_available_and_applies_tolerance(self) -> None:
         rows = _all_models(wind_kmh=14.0, pbl_m=None)
-        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=540.0)
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=270.0)
 
-        # 540 / 600 == 0.90 (exact default tolerance) -> rising/valid
-        res_ok = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        # prev 300 m (< established_min_m=400) → early-day check applies
+        # 270 / 300 == 0.90 (exact default tolerance) -> pbl_rising=True
+        res_ok = score_hour("12:00", rows, self.sectors, [300.0], [], False, 20, self.cfg)
         self.assertTrue(res_ok["pbl_available"])
         self.assertTrue(res_ok["pbl_rising"])
         self.assertTrue(res_ok["transition_established"])
 
-        # 530 / 600 < 0.90 -> drop exceeds 10% tolerance
-        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=530.0)
-        res_drop = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        # 265 / 300 < 0.90 -> drop exceeds tolerance → early-day check blocks
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=265.0)
+        res_drop = score_hour("12:00", rows, self.sectors, [300.0], [], False, 20, self.cfg)
         self.assertTrue(res_drop["pbl_available"])
         self.assertFalse(res_drop["pbl_rising"])
         self.assertFalse(res_drop["transition_established"])
@@ -223,9 +224,11 @@ class TestPblAvailability(unittest.TestCase):
     def test_custom_transition_pbl_min_ratio_is_honored(self) -> None:
         strict_cfg = ScoringConfig(transition_pbl_min_ratio=0.95)
         rows = _all_models(wind_kmh=14.0, pbl_m=None)
-        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=540.0)
+        # prev 300 m (< established_min_m=400) → early-day check applies with strict ratio
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=270.0)
 
-        established, _, pbl_rising = is_transition_established(rows, [600.0], strict_cfg)
+        # 270 / 300 = 0.90 < 0.95 (strict) → pbl_rising=False
+        established, _, pbl_rising = is_transition_established(rows, [300.0], strict_cfg)
         self.assertFalse(pbl_rising)
         self.assertFalse(established)
 

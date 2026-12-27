@@ -42,8 +42,8 @@ Les 8 assertions de `journal.json` passent (0 faux `GO` critique, tous les sites
    - `2026-10-31` Létanne (`08h–11h`) : GFS annonce `37.1–51.8 km/h` alors qu'AROME (`18.7–23.0`) et ICON-D2 (`13.0–25.9`) sont laminaires → toute la matinée passe `NO_GO` à cause de `max_gust > 36.0` sur un seul modèle global.
    - `2026-11-14` Volmerange (`17h`) : GFS seul monte à `38.9` (`24.1–29.9` ailleurs) → `NO_GO` ; et `gust_max > 26` empêche tout passage en `GO` sur l'après-midi pourtant parfaite.
    - `2026-11-28` Volmerange (`10h` et `17h`) : GFS seul monte à `39.6` et `36.7` (`16.2–28.8` ailleurs) → `NO_GO`. (En revanche, à `13h–14h`, ICON-D2 `36.0–37.4` et ECMWF `33.5` dépassent aussi 32–36 km/h.)
-2. **Effet de bord `pbl_m` (GFS uniquement) en fin d'après-midi *(suivi dans #38)*** :
-   - `2026-11-28` Volmerange (`16h`) : les 4 modèles ont un vent établi (`11.2–17.0`), `0%` nuage et `95.3%` d'orientation, mais la baisse normale de `pbl_m` GFS (`555 → 345 m`) bascule `trans=False`, ce qui multiplie l'aérologie par `0.88` (`36.7 → 28.4 < 30.0`) et déclenche un faux `NO_GO`.
+2. **Effet de bord `pbl_m` (GFS uniquement) en fin d'après-midi *(corrigé dans #37)*** :
+   - `2026-11-28` Volmerange (`16h`) : les 4 modèles ont un vent établi (`11.2–17.0`), `0%` nuage et `95.3%` d'orientation, mais la baisse normale de `pbl_m` GFS (`555 → 345 m`) basculait `trans=False`, ce qui multipliait l'aérologie par `0.88` (`36.7 → 28.4 < 30.0`) et déclenchait un faux `NO_GO`. **Corrigé** : quand le PBL précédent est ≥ 400 m (retraite normale de fin d'après-midi), le check de ratio est contourné et `pbl_rising` est mis à `None` (neutre). L'heure reste `NO_GO` à cause du `gust_consensus_breach` (ICON-D2 `32.8` + GFS `35.3`) — ce qui est un problème distinct à traiter séparément.
 3. **Le filtre anti-brouillard GFS fonctionne exactement comme prévu** :
    - `2026-12-12` Sion (`15h`) : GFS prévoit `5%` de nuages bas pendant qu'AROME (`90%`), ICON (`100%`) et ECMWF (`92%`) verrouillent le brouillard → `fog_locked=True` et `NO_GO`, conforme au terrain.
 
@@ -109,6 +109,6 @@ Ajouter ensuite l'entrée correspondante dans `journal.json` après le vol.
 
 Les points à faire liés au journal de vols et à la calibration du scoring sont suivis dans les [issues GitHub du dépôt](https://github.com/NicolasReyrolle/MeteoPlaine/issues) :
 
-- **Assertions et calibration** : #35 (renforcer les assertions du journal après correction des biais GFS/PBL), #38 (baisse normale de `pbl_m` en fin d'après-midi), #37 (script d'évaluation et matrice de confusion à partir de ~10–20 journées variées).
+- **Assertions et calibration** : #35 (renforcer les assertions du journal après correction des biais GFS/PBL), #38 (baisse normale de `pbl_m` en fin d'après-midi, **corrigé dans #37**).
 - **Couverture terrain** : #36 (ajouter un cas `PLAFOND_LIMITE` sans brouillard verrouillé).
 - **Issues déjà suivies / résolues** : #8 (`SOUP_ONLY` atteignable, fermée), #9 (logique `PLAFOND_LIMITE` / `clear_hours`, fermée), #10 (disponibilité de `boundary_layer_height` / `pbl_m`), #11 (pénalité cumulée des rafales dans `wind_score`).
