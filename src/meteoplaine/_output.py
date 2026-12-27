@@ -15,6 +15,7 @@ def _hour_tags(h: dict[str, Any]) -> str:
         " LIM" if h.get("ceiling_limit") else "",
         " OFF" if h.get("meso_both_off_sector") else "",
         " GFS_G_IGN" if h.get("gfs_gust_ignored") else "",
+        " NO_PBL" if not h.get("pbl_available", True) else "",
     ]
     return "".join(parts)
 
@@ -34,6 +35,8 @@ def _verbose_site_header(site: dict[str, Any]) -> str:
         tags.append("[LOW_CONF]")
     if site.get("elevation_missing"):
         tags.append("[ELEV_MANQUANTE]")
+    if site.get("pbl_missing"):
+        tags.append("[PBL_MANQUANTE]")
     suffix = f" {' '.join(tags)}" if tags else ""
     return (
         f"{site['name']}{suffix}: "
@@ -53,17 +56,20 @@ def print_verbose(scored: dict[str, Any]) -> None:
     """Print detailed hour-by-hour breakdown for all sites."""
     _print_horizon_warning(scored)
     _print_elevation_warnings(scored)
+    _print_pbl_warnings(scored)
     for site in scored["sites"]:
         print(_verbose_site_header(site))
         for h in site["hours"]:
             margin_str = _format_ceiling_margin(h)
+            pbl_val = h.get("pbl_rising")
+            pbl_str = "n/a" if pbl_val is None else str(pbl_val)
             print(
                 f"  {h['hour']} -> {h['status']:8s}{_hour_tags(h)} feas={h['feasibility_score']:5.1f} "
                 f"aero={h['aerology_score']:5.1f} dir={h['dir_score']:5.1f} vis={h['visibility_score']:5.1f} "
                 f"comb={h['combined_score']:5.1f} gust_max={h['max_gust_kmh']:4.1f} "
                 f"gust_med={h['median_gust_kmh']:4.1f} "
                 f"disp={h['dispersion_penalty']:.2f} cloud_eff={h['cloud_low_eff_pct']:5.1f}% "
-                f"ceil={margin_str} trans={h['transition_established']}"
+                f"ceil={margin_str} trans={h['transition_established']} pbl={pbl_str}"
             )
 
 
@@ -94,6 +100,24 @@ def _print_elevation_warnings(scored: dict[str, Any]) -> None:
                 "[AVERTISSEMENT] Altitude modele (model_elevation_m) manquante "
                 f"(calcul plafond neutre) : {details}."
             )
+
+
+def _print_pbl_warnings(scored: dict[str, Any]) -> None:
+    """Warn explicitly when boundary layer height (pbl_m) is missing for transition checks."""
+    sites_missing = scored.get("sites_missing_pbl") or []
+    if not sites_missing:
+        return
+    total_sites = len(scored.get("sites") or [])
+    if total_sites > 1 and len(sites_missing) == total_sites:
+        print(
+            "[AVERTISSEMENT] Hauteur de couche limite (pbl_m, fournie par gfs_seamless) "
+            f"manquante sur les {len(sites_missing)} sites (controle de transition PBL neutre)."
+        )
+    else:
+        print(
+            "[AVERTISSEMENT] Hauteur de couche limite (pbl_m, fournie par gfs_seamless) "
+            f"manquante (controle de transition PBL neutre) : {', '.join(sites_missing)}."
+        )
 
 
 def _print_horizon_warning(scored: dict[str, Any]) -> None:
@@ -250,6 +274,7 @@ def print_recommendations(scored: dict[str, Any], cfg: ScoringConfig) -> None:
     print(f"=== Recommandations {scored['date']} ({scored['window']}) ===")
     _print_horizon_warning(scored)
     _print_elevation_warnings(scored)
+    _print_pbl_warnings(scored)
     _print_recommended(buckets["recommended"])
     if buckets["isolated_clear"]:
         _print_isolated_clear(buckets["isolated_clear"])

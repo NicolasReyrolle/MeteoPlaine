@@ -17,6 +17,7 @@ from meteoplaine.score import (
     circular_distance_to_sector,
     effective_gusts,
     effective_low_cloud,
+    is_transition_established,
     merge_flyable_windows,
     parse_sectors,
     score_dataset,
@@ -252,7 +253,9 @@ class TestScoreHour(unittest.TestCase):
 
     def test_isolated_gfs_gust_spike_allows_go(self) -> None:
         rows = {
-            "meteofrance_arome_france": _model_row(wind_kmh=14.0, gust_kmh=20.0, cloud_low_pct=10.0),
+            "meteofrance_arome_france": _model_row(
+                wind_kmh=14.0, gust_kmh=20.0, cloud_low_pct=10.0
+            ),
             "icon_d2": _model_row(wind_kmh=14.0, gust_kmh=22.0, cloud_low_pct=10.0),
             "ecmwf_ifs025": _model_row(wind_kmh=14.0, gust_kmh=24.0, cloud_low_pct=10.0),
             "gfs_seamless": _model_row(wind_kmh=16.0, gust_kmh=40.0, cloud_low_pct=10.0),
@@ -266,7 +269,9 @@ class TestScoreHour(unittest.TestCase):
 
     def test_isolated_gfs_and_ecmwf_do_not_breach_consensus_when_meso_calm(self) -> None:
         rows = {
-            "meteofrance_arome_france": _model_row(wind_kmh=13.0, gust_kmh=23.0, cloud_low_pct=10.0),
+            "meteofrance_arome_france": _model_row(
+                wind_kmh=13.0, gust_kmh=23.0, cloud_low_pct=10.0
+            ),
             "icon_d2": _model_row(wind_kmh=15.0, gust_kmh=25.9, cloud_low_pct=10.0),
             "ecmwf_ifs025": _model_row(wind_kmh=16.0, gust_kmh=32.4, cloud_low_pct=10.0),
             "gfs_seamless": _model_row(wind_kmh=20.0, gust_kmh=37.1, cloud_low_pct=10.0),
@@ -280,7 +285,9 @@ class TestScoreHour(unittest.TestCase):
 
     def test_confirmed_hard_gust_forces_no_go(self) -> None:
         rows = {
-            "meteofrance_arome_france": _model_row(wind_kmh=15.0, gust_kmh=28.0, cloud_low_pct=10.0),
+            "meteofrance_arome_france": _model_row(
+                wind_kmh=15.0, gust_kmh=28.0, cloud_low_pct=10.0
+            ),
             "icon_d2": _model_row(wind_kmh=18.0, gust_kmh=34.0, cloud_low_pct=10.0),
             "ecmwf_ifs025": _model_row(wind_kmh=16.0, gust_kmh=33.0, cloud_low_pct=10.0),
             "gfs_seamless": _model_row(wind_kmh=19.0, gust_kmh=38.0, cloud_low_pct=10.0),
@@ -586,7 +593,14 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         # model_elev 350 + LCL 125*(12-10)=250 -> 600m MSL; takeoff 420m -> margin 180m
         rows = self._rows_with_lcl(model_elevation_m=350.0, temp_c=12.0, dewpoint_c=10.0)
         res = score_hour(
-            "12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg,
+            "12:00",
+            rows,
+            self.sectors,
+            [600.0],
+            [],
+            False,
+            20,
+            self.cfg,
             takeoff_elevation_m=420.0,
         )
         self.assertEqual(res["ceiling_margin_m"], 180.0)
@@ -600,12 +614,26 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         # model_elev 370 + LCL 125*(10-9)=125 -> 495m MSL; takeoff 420m -> margin 75m
         ideal_rows = self._rows_with_lcl(model_elevation_m=370.0, temp_c=12.0, dewpoint_c=10.0)
         ideal = score_hour(
-            "12:00", ideal_rows, self.sectors, [600.0], [], False, 20, self.cfg,
+            "12:00",
+            ideal_rows,
+            self.sectors,
+            [600.0],
+            [],
+            False,
+            20,
+            self.cfg,
             takeoff_elevation_m=420.0,
         )
         marg_rows = self._rows_with_lcl(model_elevation_m=370.0, temp_c=10.0, dewpoint_c=9.0)
         marg = score_hour(
-            "12:00", marg_rows, self.sectors, [600.0], [], False, 20, self.cfg,
+            "12:00",
+            marg_rows,
+            self.sectors,
+            [600.0],
+            [],
+            False,
+            20,
+            self.cfg,
             takeoff_elevation_m=420.0,
         )
         self.assertEqual(marg["ceiling_margin_m"], 75.0)
@@ -619,7 +647,14 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         # model_elev 320 + LCL 125*(10-9)=125 -> 445m MSL; takeoff 420m -> margin 25m
         rows = self._rows_with_lcl(model_elevation_m=320.0, temp_c=10.0, dewpoint_c=9.0)
         res = score_hour(
-            "12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg,
+            "12:00",
+            rows,
+            self.sectors,
+            [600.0],
+            [],
+            False,
+            20,
+            self.cfg,
             takeoff_elevation_m=420.0,
         )
         self.assertEqual(res["ceiling_margin_m"], 25.0)
@@ -634,7 +669,14 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
             model_elevation_m=300.0, temp_c=None, dewpoint_c=None, pbl_m=200.0
         )
         res = score_hour(
-            "12:00", rows, self.sectors, [180.0], [], False, 20, self.cfg,
+            "12:00",
+            rows,
+            self.sectors,
+            [180.0],
+            [],
+            False,
+            20,
+            self.cfg,
             takeoff_elevation_m=420.0,
         )
         self.assertEqual(res["ceiling_margin_m"], 80.0)
@@ -740,6 +782,102 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         self.assertIn("Plafond limite uniquement (1)", out)
         self.assertIn("PLAFOND_LIMITE", out)
         self.assertIn("Sion-Vaudemont", out)
+
+
+class TestPblAvailability(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+        self.sectors = [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}]
+
+    def test_first_hour_without_prev_pbl_is_neutral_none(self) -> None:
+        rows = _all_models(wind_kmh=14.0, pbl_m=500.0)
+        established, strong_count, pbl_rising = is_transition_established(rows, [], self.cfg)
+        self.assertTrue(established)
+        self.assertEqual(strong_count, 4)
+        self.assertIsNone(pbl_rising)
+
+    def test_missing_pbl_returns_none_and_remains_non_blocking(self) -> None:
+        rows = _all_models(wind_kmh=14.0, pbl_m=None)
+        established, strong_count, pbl_rising = is_transition_established(rows, [600.0], self.cfg)
+        self.assertTrue(established)
+        self.assertEqual(strong_count, 4)
+        self.assertIsNone(pbl_rising)
+
+        res = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertFalse(res["pbl_available"])
+        self.assertIsNone(res["pbl_rising"])
+        self.assertTrue(res["transition_established"])
+        self.assertEqual(res["status"], "GO")
+
+    def test_gfs_only_pbl_marks_available_and_applies_tolerance(self) -> None:
+        rows = _all_models(wind_kmh=14.0, pbl_m=None)
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=540.0)
+
+        # 540 / 600 == 0.90 (exact default tolerance) -> rising/valid
+        res_ok = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res_ok["pbl_available"])
+        self.assertTrue(res_ok["pbl_rising"])
+        self.assertTrue(res_ok["transition_established"])
+
+        # 530 / 600 < 0.90 -> drop exceeds 10% tolerance
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=530.0)
+        res_drop = score_hour("12:00", rows, self.sectors, [600.0], [], False, 20, self.cfg)
+        self.assertTrue(res_drop["pbl_available"])
+        self.assertFalse(res_drop["pbl_rising"])
+        self.assertFalse(res_drop["transition_established"])
+        self.assertEqual(res_drop["status"], "MARGINAL")
+
+    def test_custom_transition_pbl_min_ratio_is_honored(self) -> None:
+        strict_cfg = ScoringConfig(transition_pbl_min_ratio=0.95)
+        rows = _all_models(wind_kmh=14.0, pbl_m=None)
+        rows["gfs_seamless"] = _model_row(wind_kmh=14.0, pbl_m=540.0)
+
+        established, _, pbl_rising = is_transition_established(rows, [600.0], strict_cfg)
+        self.assertFalse(pbl_rising)
+        self.assertFalse(established)
+
+    def test_dataset_and_output_warn_when_pbl_missing(self) -> None:
+        row_no_pbl = {"hour": "12:00", **_model_row(wind_kmh=15.0, gust_kmh=18.0, pbl_m=None)}
+        data = {
+            "date": "2026-12-27",
+            "window": "10h-17h",
+            "sites": [
+                {
+                    "name": "Site Sans PBL",
+                    "country": "FR",
+                    "drive_min": 30,
+                    "official": True,
+                    "xc_star": False,
+                    "sectors": self.sectors,
+                    "forecasts": {
+                        "meteofrance_arome_france": [dict(row_no_pbl)],
+                        "icon_d2": [dict(row_no_pbl)],
+                        "ecmwf_ifs025": [dict(row_no_pbl)],
+                        "gfs_seamless": {"error": "timeout"},
+                    },
+                }
+            ],
+        }
+        scored = score_dataset(data, self.cfg)
+        self.assertEqual(scored["sites_missing_pbl"], ["Site Sans PBL"])
+        self.assertTrue(scored["sites"][0]["pbl_missing"])
+
+        rec_buf = io.StringIO()
+        with redirect_stdout(rec_buf):
+            print_recommendations(scored, self.cfg)
+        rec_out = rec_buf.getvalue()
+        self.assertIn("[AVERTISSEMENT]", rec_out)
+        self.assertIn("pbl_m", rec_out)
+        self.assertIn("gfs_seamless", rec_out)
+        self.assertIn("Site Sans PBL", rec_out)
+
+        verb_buf = io.StringIO()
+        with redirect_stdout(verb_buf):
+            print_verbose(scored)
+        verb_out = verb_buf.getvalue()
+        self.assertIn("[PBL_MANQUANTE]", verb_out)
+        self.assertIn("NO_PBL", verb_out)
+        self.assertIn("pbl=n/a", verb_out)
 
 
 if __name__ == "__main__":

@@ -104,7 +104,7 @@ Options de `meteoplaine-score` :
 - `-o / --output PATH` : export des scores détaillés en JSON.
 - `--end-hour H` : borne supérieure exclusive sur l'heure.
 - `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les recommandations.
-- `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, `--ceiling-margin-ideal`, `--ceiling-margin-marginal`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
+- `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, `--ceiling-margin-ideal`, `--ceiling-margin-marginal`, `--transition-pbl-min-ratio`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
 
 ### Marge de plafond par rapport au décollage
 
@@ -115,6 +115,14 @@ Options de `meteoplaine-score` :
   - `50 m ≤ marge < 100 m` : pénalité sur le score combiné, statut plafonné à `MARGINAL`, flag `ceiling_limit` et classement dans la section `Plafond limite uniquement` (`PLAFOND_LIMITE`).
   - `< 50 m` (défaut `--ceiling-margin-marginal`) : `NO_GO`.
 - **Rétrocompatibilité** : si `elevation_m` (sur un site) ou `model_elevation_m` (sur un modèle) est absent d'un fichier de prévision existant, le calcul reste neutre et un avertissement explicite indique quels sites ou modèles sont concernés.
+
+### Disponibilité de `boundary_layer_height` (`pbl_m`)
+
+- Dans les données Open-Meteo, seul `gfs_seamless` fournit actuellement `boundary_layer_height` (`pbl_m`) ; `meteofrance_arome_france`, `icon_d2` et `ecmwf_ifs025` renvoient `null`.
+- Dans `is_transition_established`, la transition horaire vérifie que la hauteur moyenne de couche limite reste supérieure ou égale à `transition_pbl_min_ratio` fois celle de l'heure précédente (défaut `0.9`, soit une tolérance de baisse de `10 %`, configurable via `--transition-pbl-min-ratio`).
+- Lorsque `pbl_m` est indisponible (ex. échec ou absence de `gfs_seamless`) ou à la première heure de la fenêtre :
+  - le critère PBL reste neutre (non bloquant) : `pbl_rising` vaut `None` (et `pbl_available` vaut `False` si aucune valeur valide n'est présente sur l'heure) ;
+  - les sites concernés sont listés dans `sites_missing_pbl` (`pbl_missing: true`) et un `[AVERTISSEMENT]` explicite est affiché en sortie console (ainsi que `NO_PBL` / `pbl=n/a` en `--verbose`).
 
 ### 3. Lancer les tests
 
