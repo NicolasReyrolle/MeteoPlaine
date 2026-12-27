@@ -10,7 +10,11 @@ SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from _score_helpers import model_row as _model_row, all_models as _all_models, valid_row as _valid_row
+from _score_helpers import (
+    model_row as _model_row,
+    all_models as _all_models,
+    valid_row as _valid_row,
+)
 
 from meteoplaine._output import print_recommendations
 from meteoplaine.score import (
@@ -232,9 +236,7 @@ class TestScoreHour(unittest.TestCase):
             "meteofrance_arome_france": _model_row(
                 wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=86.0
             ),
-            "icon_d2": _model_row(
-                wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=86.0
-            ),
+            "icon_d2": _model_row(wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=86.0),
             "ecmwf_ifs025": _model_row(
                 wind_kmh=14.0, gust_kmh=18.0, dir_deg=225.0, cloud_low_pct=76.0
             ),
@@ -267,9 +269,7 @@ class TestScoreHour(unittest.TestCase):
             "meteofrance_arome_france": _model_row(
                 wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=86.0
             ),
-            "icon_d2": _model_row(
-                wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=86.0
-            ),
+            "icon_d2": _model_row(wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=86.0),
             "ecmwf_ifs025": _model_row(
                 wind_kmh=6.0, gust_kmh=8.0, dir_deg=225.0, cloud_low_pct=76.0
             ),
@@ -300,15 +300,9 @@ class TestScoreHour(unittest.TestCase):
             "meteofrance_arome_france": [
                 _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=86.0)
             ],
-            "icon_d2": [
-                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=86.0)
-            ],
-            "ecmwf_ifs025": [
-                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=76.0)
-            ],
-            "gfs_seamless": [
-                _valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=10.0)
-            ],
+            "icon_d2": [_valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=86.0)],
+            "ecmwf_ifs025": [_valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=76.0)],
+            "gfs_seamless": [_valid_row("12:00", wind_kmh=14.0, gust_kmh=18.0, cloud_low_pct=10.0)],
         }
         data = {
             "date": "2026-12-26",

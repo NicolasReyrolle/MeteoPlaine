@@ -71,7 +71,9 @@ class TestFlightJournal(unittest.TestCase):
         scored = self._get_scored(forecast_file)
         sites_by_name = {s["name"]: s for s in scored["sites"]}
         site_name = entry["site"]
-        self.assertIn(site_name, sites_by_name, f"Site absent du snapshot {forecast_file}: {site_name}")
+        self.assertIn(
+            site_name, sites_by_name, f"Site absent du snapshot {forecast_file}: {site_name}"
+        )
 
         site = sites_by_name[site_name]
         window = entry["window"]
@@ -84,7 +86,9 @@ class TestFlightJournal(unittest.TestCase):
         statuses = [h["status"] for h in selected_hours]
         severity = self._severity(entry, statuses)
         expect = entry.get("expect", {})
-        detail = [(h["hour"], h["status"], h["aerology_score"], h["fog_locked"]) for h in selected_hours]
+        detail = [
+            (h["hour"], h["status"], h["aerology_score"], h["fog_locked"]) for h in selected_hours
+        ]
 
         if "any_hour_status_in" in expect:
             allowed = set(expect["any_hour_status_in"])
