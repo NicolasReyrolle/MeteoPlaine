@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from _score_helpers import all_models as _all_models
-from _score_helpers import model_row as _model_row
+from _score_helpers import model_row as _model_row, all_models as _all_models, valid_row as _valid_row
 
+from meteoplaine._output import print_recommendations
 from meteoplaine.score import (
     ScoringConfig,
     angle_in_sector,
@@ -19,6 +21,7 @@ from meteoplaine.score import (
     effective_low_cloud,
     merge_flyable_windows,
     parse_sectors,
+    score_dataset,
     score_hour,
     sector_score,
     summarize_site,
