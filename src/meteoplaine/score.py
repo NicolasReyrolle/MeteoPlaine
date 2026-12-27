@@ -4,14 +4,49 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
-import re
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from meteoplaine._ceiling import compute_ceiling_clearance
 from meteoplaine._pathguard import validate_cwd_path
+from meteoplaine._sectors import (
+    COMPASS_DEG,
+    ROLE_WEIGHTS,
+    angle_in_sector,
+    circular_distance_to_sector,
+    normalize_deg,
+    parse_sectors,
+    sector_score,
+)
+from meteoplaine._values import clean_float as _clean_float
+
+__all__ = [
+    "COMPASS_DEG",
+    "EXPECTED_MODELS",
+    "MESO_MODELS",
+    "ROLE_WEIGHTS",
+    "STATUS_PRIORITY",
+    "WEATHER_FIELDS",
+    "ScoringConfig",
+    "angle_in_sector",
+    "circular_distance_to_sector",
+    "compute_ceiling_clearance",
+    "compute_feasibility_score",
+    "effective_gusts",
+    "effective_low_cloud",
+    "main",
+    "merge_flyable_windows",
+    "model_dispersion_penalty",
+    "normalize_deg",
+    "parse_sectors",
+    "score_dataset",
+    "score_hour",
+    "sector_score",
+    "summarize_site",
+    "wind_score",
+]
 
 MESO_MODELS = {"meteofrance_arome_france", "icon_d2"}
 WEATHER_FIELDS = (
@@ -31,44 +66,12 @@ EXPECTED_MODELS = (
     "gfs_seamless",
 )
 
-ROLE_WEIGHTS: dict[str, float] = {
-    "primary": 1.0,
-    "alt": 0.85,
-    "tolerance": 0.70,
-}
-
 # Keep SOUP_ONLY below MARGINAL so fog-locked ridges do not top recommendations.
 STATUS_PRIORITY: dict[str, int] = {
     "GO": 3,
     "MARGINAL": 2,
     "SOUP_ONLY": 1,
     "NO_GO": 0,
-}
-
-COMPASS_DEG: dict[str, float] = {
-    "N": 0.0,
-    "NNE": 22.5,
-    "NE": 45.0,
-    "ENE": 67.5,
-    "E": 90.0,
-    "ESE": 112.5,
-    "SE": 135.0,
-    "SSE": 157.5,
-    "S": 180.0,
-    "SSO": 202.5,
-    "SSW": 202.5,
-    "SO": 225.0,
-    "SW": 225.0,
-    "OSO": 247.5,
-    "WSW": 247.5,
-    "O": 270.0,
-    "W": 270.0,
-    "ONO": 292.5,
-    "WNW": 292.5,
-    "NO": 315.0,
-    "NW": 315.0,
-    "NNO": 337.5,
-    "NNW": 337.5,
 }
 
 
@@ -118,153 +121,9 @@ class ScoringConfig:
     include_soup_only: bool = False
 
 
-def _clean_float(val: Any) -> float | None:
-    if val is None or isinstance(val, bool):
-        return None
-    try:
-        num = float(val)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(num):
-        return None
-    return num
-
-
 def _has_weather_data(row: dict[str, Any]) -> bool:
     """Return True if at least one meteorological field in the row is a valid finite number."""
     return any(_clean_float(row.get(field)) is not None for field in WEATHER_FIELDS)
-
-
-def normalize_deg(deg: float) -> float:
-    """Normalize an angle into [0, 360)."""
-    return deg % 360.0
-
-
-def angle_in_sector(deg: float, min_deg: float, max_deg: float) -> bool:
-    """Return True if deg lies inside [min_deg, max_deg], handling 360/0 wrap-around."""
-    d = normalize_deg(deg)
-    lo = normalize_deg(min_deg)
-    hi = normalize_deg(max_deg)
-    if lo <= hi:
-        return lo <= d <= hi
-    return d >= lo or d <= hi
-
-
-def circular_distance_to_sector(deg: float, min_deg: float, max_deg: float) -> float:
-    """Return shortest angular distance in degrees outside [min_deg, max_deg] (0 if inside)."""
-    if angle_in_sector(deg, min_deg, max_deg):
-        return 0.0
-    d = normalize_deg(deg)
-    lo = normalize_deg(min_deg)
-    hi = normalize_deg(max_deg)
-    diff_lo = abs((d - lo + 180.0) % 360.0 - 180.0)
-    diff_hi = abs((d - hi + 180.0) % 360.0 - 180.0)
-    return min(diff_lo, diff_hi)
-
-
-def _expand_compass_range(
-    start_deg: float,
-    end_deg: float,
-    half_width: float = 22.5,
-) -> tuple[float, float]:
-    """Expand a compass arc from start_deg to end_deg clockwise."""
-    lo = normalize_deg(start_deg - half_width)
-    hi = normalize_deg(end_deg + half_width)
-    return lo, hi
-
-
-def parse_sectors(site: dict[str, Any]) -> list[dict[str, Any]]:
-    """Support structured sector dicts and legacy French/English sector strings."""
-    raw_sectors = site.get("sectors")
-    if isinstance(raw_sectors, list):
-        return [s for s in raw_sectors if isinstance(s, dict)]
-
-    if not isinstance(raw_sectors, str) or not raw_sectors.strip():
-        return []
-
-    parsed: list[dict[str, Any]] = []
-    text = raw_sectors.strip()
-
-    notes = re.findall(r"\(([^)]+)\)", text)
-    main_part = re.sub(r"\([^)]+\)", "", text).strip()
-
-    def add_tokens(part: str, role: str) -> None:
-        chunks = re.split(r"[/,]", part)
-        for chunk in chunks:
-            chunk = chunk.strip()
-            if not chunk:
-                continue
-            range_match = re.fullmatch(r"([A-Z]{1,3})\s*-\s*([A-Z]{1,3})", chunk.upper())
-            if range_match:
-                a, b = range_match.group(1), range_match.group(2)
-                if a in COMPASS_DEG and b in COMPASS_DEG:
-                    lo, hi = _expand_compass_range(COMPASS_DEG[a], COMPASS_DEG[b])
-                    parsed.append({"min_deg": lo, "max_deg": hi, "role": role})
-                continue
-            for token in re.findall(r"\b[A-Z]{1,3}\b", chunk.upper()):
-                if token in COMPASS_DEG:
-                    deg = COMPASS_DEG[token]
-                    parsed.append(
-                        {
-                            "min_deg": normalize_deg(deg - 22.5),
-                            "max_deg": normalize_deg(deg + 22.5),
-                            "role": role,
-                        }
-                    )
-
-    add_tokens(main_part, "primary")
-    for note in notes:
-        role = "tolerance" if "tol" in note.lower() else "alt"
-        add_tokens(note, role)
-
-    return parsed
-
-
-def sector_score(
-    dir_deg: float | None,
-    wind_kmh: float | None,
-    sectors: list[dict[str, Any]],
-    cfg: ScoringConfig,
-) -> float:
-    """Score wind direction: site geometry comes from `sectors`; scoring adds only a short smoothing margin."""
-    if dir_deg is None or not sectors:
-        return 60.0
-
-    falloff = max(cfg.sector_falloff_deg, 1.0)
-    floor = max(0.0, min(100.0, cfg.sector_outside_floor))
-    best = 0.0
-    min_dist = 180.0
-
-    for sec in sectors:
-        min_deg = float(sec["min_deg"])
-        max_deg = float(sec["max_deg"])
-        role = str(sec.get("role", "primary"))
-        role_factor = ROLE_WEIGHTS.get(role, 0.75)
-
-        dist = circular_distance_to_sector(dir_deg, min_deg, max_deg)
-        min_dist = min(min_dist, dist)
-
-        if dist == 0.0:
-            raw = 100.0
-        elif dist <= falloff:
-            raw = floor + (100.0 - floor) * (1.0 - dist / falloff)
-        else:
-            extra = min(1.0, (dist - falloff) / 40.0)
-            raw = floor * ((1.0 - extra) ** 2.0)
-
-        best = max(best, raw * role_factor)
-
-    wind = _clean_float(wind_kmh)
-    if (
-        wind is not None
-        and wind < cfg.low_wind_dir_damping_kmh
-        and min_dist <= 10.0
-        and best >= 50.0
-    ):
-        damp = max(0.0, min(1.0, wind / max(cfg.low_wind_dir_damping_kmh, 1.0)))
-        best = 70.0 * (1.0 - damp * 0.40) + best * (damp * 0.40)
-
-    return round(best, 1)
 
 
 def wind_score(wind_kmh: float | None, gust_kmh: float | None, cfg: ScoringConfig) -> float:
@@ -414,114 +273,6 @@ def is_transition_established(
 
     established = len(strong_models) >= cfg.transition_min_models and has_meso and pbl_rising
     return established, len(strong_models), pbl_rising
-
-
-def _model_ceiling_margins(
-    row: dict[str, Any],
-    model_elev: float,
-    takeoff_elevation_m: float,
-) -> tuple[float | None, float | None]:
-    """Compute (lcl_margin_m, pbl_margin_m) above takeoff for a single model row."""
-    temp_c = _clean_float(row.get("temp_c"))
-    dewpoint_c = _clean_float(row.get("dewpoint_c"))
-    lcl_margin = (
-        model_elev + max(0.0, 125.0 * (temp_c - dewpoint_c)) - takeoff_elevation_m
-        if temp_c is not None and dewpoint_c is not None
-        else None
-    )
-    pbl_m = _clean_float(row.get("pbl_m"))
-    pbl_margin = (
-        model_elev + pbl_m - takeoff_elevation_m
-        if pbl_m is not None and pbl_m >= 0.0
-        else None
-    )
-    return lcl_margin, pbl_margin
-
-
-def _resolve_ceiling_flags(margin_m: float | None, cfg: ScoringConfig) -> tuple[bool, bool]:
-    """Return (margin_low, margin_critical) flags for a resolved ceiling margin."""
-    if margin_m is None:
-        return False, False
-    if margin_m < cfg.ceiling_margin_marginal_m:
-        return True, True
-    return margin_m < cfg.ceiling_margin_ideal_m, False
-
-
-def _mean_or_none(values: list[float]) -> float | None:
-    """Return rounded mean of non-empty values, or None."""
-    return round(sum(values) / len(values), 1) if values else None
-
-
-def _resolve_model_elevation(
-    model: str,
-    row: dict[str, Any],
-    model_elevations: dict[str, float] | None,
-) -> float | None:
-    """Resolve model grid elevation from row metadata or the optional per-model map."""
-    model_elev = _clean_float(row.get("model_elevation_m"))
-    if model_elev is not None:
-        return model_elev
-    if model_elevations is not None:
-        return _clean_float(model_elevations.get(model))
-    return None
-
-
-def _select_ceiling_source(
-    lcl_mean: float | None,
-    pbl_mean: float | None,
-) -> tuple[float | None, str | None]:
-    """Prefer LCL ceiling margin when available, otherwise fall back to PBL."""
-    if lcl_mean is not None:
-        return lcl_mean, "lcl"
-    if pbl_mean is not None:
-        return pbl_mean, "pbl"
-    return None, None
-
-
-def compute_ceiling_clearance(
-    model_rows: dict[str, dict[str, Any]],
-    takeoff_elevation_m: float | None,
-    cfg: ScoringConfig,
-    model_elevations: dict[str, float] | None = None,
-) -> dict[str, Any]:
-    """Compute estimated ceiling clearance above takeoff using LCL (preferred) or PBL fallback.
-
-    Uses model_elevation_m + AGL_height - takeoff_elevation_m (Open-Meteo heights are AGL).
-    When takeoff or model elevation is missing, returns a neutral result with diagnostics.
-    """
-    missing_elevation_models: list[str] = []
-    lcl_margins: list[float] = []
-    pbl_margins: list[float] = []
-
-    for model, row in model_rows.items():
-        model_elev = _resolve_model_elevation(model, row, model_elevations)
-        if model_elev is None:
-            missing_elevation_models.append(model)
-            continue
-        if takeoff_elevation_m is None:
-            continue
-
-        lcl_m, pbl_m = _model_ceiling_margins(row, model_elev, takeoff_elevation_m)
-        if lcl_m is not None:
-            lcl_margins.append(lcl_m)
-        if pbl_m is not None:
-            pbl_margins.append(pbl_m)
-
-    lcl_mean = _mean_or_none(lcl_margins)
-    pbl_mean = _mean_or_none(pbl_margins)
-    margin_m, source = _select_ceiling_source(lcl_mean, pbl_mean)
-    margin_low, margin_critical = _resolve_ceiling_flags(margin_m, cfg)
-
-    return {
-        "ceiling_margin_m": margin_m,
-        "ceiling_margin_source": source,
-        "lcl_margin_m": lcl_mean,
-        "pbl_margin_m": pbl_mean,
-        "ceiling_margin_low": margin_low,
-        "ceiling_margin_critical": margin_critical,
-        "elevation_missing": takeoff_elevation_m is None,
-        "missing_elevation_models": sorted(set(missing_elevation_models)),
-    }
 
 
 def compute_feasibility_score(
@@ -875,9 +626,7 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
     scored_sites.sort(key=lambda s: s["best_feasibility_score"], reverse=True)
     dataset_unavailable = sorted({m for s in scored_sites for m in s.get("unavailable_models", [])})
     dataset_no_meso = any(s.get("no_meso_models", False) for s in scored_sites)
-    dataset_reduced_conf = any(
-        s.get("reduced_confidence", False) for s in scored_sites
-    )
+    dataset_reduced_conf = any(s.get("reduced_confidence", False) for s in scored_sites)
     sites_missing_elevation = sorted(
         str(s["name"]) for s in scored_sites if s.get("elevation_missing")
     )
