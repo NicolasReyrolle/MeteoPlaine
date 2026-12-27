@@ -1,5 +1,23 @@
 [
   {
+    "id": "2026-12-27-ockfen-14h30-16h",
+    "date": "2026-12-27",
+    "forecast_file": "2026-12-27.json",
+    "source": "forecast_snapshot",
+    "site": "Ockfen (Bockstein)",
+    "window": ["14:00", "16:00"],
+    "observed": {
+      "flyable": true,
+      "quality": "good",
+      "conditions": ["tenue_pente", "bas_plafond_local"],
+      "note": "Ça a volé correctement et tenu à Ockfen entre 14h30 et 16h, alors que ça a plouffé à Gringlay (classé #2 devant Ockfen #6 et Schoden #3, notamment à cause de nuages bas AROME plus faibles à Gringlay)."
+    },
+    "expect": {
+      "any_hour_status_in": ["MARGINAL", "GO"],
+      "forbidden_statuses": ["NO_GO"]
+    }
+  },
+  {
     "id": "2026-12-20-klusserath-sse-12h-15h",
     "date": "2026-12-20",
     "forecast_file": "2026-12-20.json",

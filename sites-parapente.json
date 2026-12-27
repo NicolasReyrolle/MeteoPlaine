@@ -107,6 +107,29 @@
     ]
   },
   {
+    "name": "Ockfen (Bockstein)",
+    "country": "DE",
+    "lat": 49.6241,
+    "lon": 6.5951,
+    "elevation_m": 370,
+    "drive_min": 35,
+    "official": true,
+    "xc_star": false,
+    "sectors": [
+      {
+        "min_deg": 202.5,
+        "max_deg": 247.5,
+        "role": "primary"
+      },
+      {
+        "min_deg": 180.0,
+        "max_deg": 202.5,
+        "role": "tolerance"
+      }
+    ],
+    "note": "DHV (DFC Saar / Moselfalken) — vérifier règles locales et stationnement limité au déco"
+  },
+  {
     "name": "Metz (Mont Saint-Quentin)",
     "country": "FR",
     "lat": 49.124,

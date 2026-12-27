@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import http.client
 import json
 import os
 import random
+import re
 import ssl
 import sys
 import time
@@ -468,6 +470,18 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
+        parser.error("--date must be in YYYY-MM-DD format")
+    try:
+        datetime.date.fromisoformat(args.date)
+    except ValueError:
+        parser.error(f"--date is not a valid calendar date: {args.date!r}")
+    if not (0 <= args.start <= 23):
+        parser.error("--start must be between 0 and 23")
+    if not (0 <= args.end <= 23):
+        parser.error("--end must be between 0 and 23")
+    if args.start > args.end:
+        parser.error("--start must be <= --end")
     if args.batch_size < 1:
         parser.error("--batch-size must be >= 1")
     if args.max_workers < 1:
