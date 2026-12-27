@@ -81,6 +81,39 @@ def _expand_compass_range(
     return lo, hi
 
 
+def _parse_sector_chunk(chunk: str, role: str) -> list[dict[str, Any]]:
+    """Parse a single compass chunk (range like 'N-E' or individual tokens) into sector dicts."""
+    cleaned = chunk.strip().upper()
+    if not cleaned:
+        return []
+
+    range_match = re.fullmatch(r"([A-Z]{1,3})\s*-\s*([A-Z]{1,3})", cleaned)
+    if range_match:
+        start, end = range_match.group(1), range_match.group(2)
+        if start not in COMPASS_DEG or end not in COMPASS_DEG:
+            return []
+        lo, hi = _expand_compass_range(COMPASS_DEG[start], COMPASS_DEG[end])
+        return [{"min_deg": lo, "max_deg": hi, "role": role}]
+
+    return [
+        {
+            "min_deg": normalize_deg(COMPASS_DEG[token] - 22.5),
+            "max_deg": normalize_deg(COMPASS_DEG[token] + 22.5),
+            "role": role,
+        }
+        for token in re.findall(r"\b[A-Z]{1,3}\b", cleaned)
+        if token in COMPASS_DEG
+    ]
+
+
+def _parse_sector_part(part: str, role: str) -> list[dict[str, Any]]:
+    """Parse slash/comma-separated compass chunks for a given role."""
+    parsed: list[dict[str, Any]] = []
+    for chunk in re.split(r"[/,]", part):
+        parsed.extend(_parse_sector_chunk(chunk, role))
+    return parsed
+
+
 def parse_sectors(site: dict[str, Any]) -> list[dict[str, Any]]:
     """Support structured sector dicts and legacy French/English sector strings."""
     raw_sectors = site.get("sectors")
@@ -90,40 +123,14 @@ def parse_sectors(site: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(raw_sectors, str) or not raw_sectors.strip():
         return []
 
-    parsed: list[dict[str, Any]] = []
     text = raw_sectors.strip()
-
     notes = re.findall(r"\(([^)]+)\)", text)
     main_part = re.sub(r"\([^)]+\)", "", text).strip()
 
-    def add_tokens(part: str, role: str) -> None:
-        chunks = re.split(r"[/,]", part)
-        for chunk in chunks:
-            chunk = chunk.strip()
-            if not chunk:
-                continue
-            range_match = re.fullmatch(r"([A-Z]{1,3})\s*-\s*([A-Z]{1,3})", chunk.upper())
-            if range_match:
-                a, b = range_match.group(1), range_match.group(2)
-                if a in COMPASS_DEG and b in COMPASS_DEG:
-                    lo, hi = _expand_compass_range(COMPASS_DEG[a], COMPASS_DEG[b])
-                    parsed.append({"min_deg": lo, "max_deg": hi, "role": role})
-                continue
-            for token in re.findall(r"\b[A-Z]{1,3}\b", chunk.upper()):
-                if token in COMPASS_DEG:
-                    deg = COMPASS_DEG[token]
-                    parsed.append(
-                        {
-                            "min_deg": normalize_deg(deg - 22.5),
-                            "max_deg": normalize_deg(deg + 22.5),
-                            "role": role,
-                        }
-                    )
-
-    add_tokens(main_part, "primary")
+    parsed = _parse_sector_part(main_part, "primary")
     for note in notes:
         role = "tolerance" if "tol" in note.lower() else "alt"
-        add_tokens(note, role)
+        parsed.extend(_parse_sector_part(note, role))
 
     return parsed
 
