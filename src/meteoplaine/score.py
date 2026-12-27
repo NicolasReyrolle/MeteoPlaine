@@ -37,6 +37,7 @@ __all__ = [
     "compute_feasibility_score",
     "effective_gusts",
     "effective_low_cloud",
+    "is_transition_established",
     "main",
     "merge_flyable_windows",
     "model_dispersion_penalty",
@@ -91,6 +92,11 @@ class ScoringConfig:
     # In Open-Meteo, only gfs_seamless provides boundary_layer_height (AROME/ICON-D2/ECMWF
     # return null). 0.9 allows a 10% hour-to-hour drop; higher values are stricter.
     transition_pbl_min_ratio: float = 0.9
+    # Minimum previous-hour mean PBL (m) above which a declining PBL is treated as the normal
+    # late-afternoon boundary-layer retreat rather than a sign of an unestablished transition.
+    # When the previous PBL mean is at or above this threshold and wind is otherwise sufficient,
+    # a PBL drop is not penalised. Set to 0 to disable (always enforce the ratio check).
+    transition_pbl_established_min_m: float = 400.0
     target_wind_min_kmh: float = 10.0
     target_wind_max_kmh: float = 22.0
     low_wind_dir_damping_kmh: float = 12.0
@@ -263,6 +269,11 @@ def is_transition_established(
     When `pbl_m` is missing for the current or previous hour, `pbl_rising` is `None`
     (neutral / non-blocking) so callers can surface the unavailable check explicitly.
     A drop tolerance is controlled by `cfg.transition_pbl_min_ratio` (default 0.9, i.e. -10%).
+
+    Late-afternoon exception: when the previous-hour PBL mean was at or above
+    `cfg.transition_pbl_established_min_m`, a declining PBL is the normal boundary-layer
+    retreat at day's end, not a sign of an unestablished transition. In that case the PBL
+    check is bypassed and `pbl_rising` is set to `None` (neutral).
     """
     strong_models = [
         m
@@ -279,9 +290,17 @@ def is_transition_established(
     ]
     pbl_rising: bool | None = None
     if prev_pbl_values and curr_pbl:
-        pbl_rising = (sum(curr_pbl) / len(curr_pbl)) >= (
-            sum(prev_pbl_values) / len(prev_pbl_values) * cfg.transition_pbl_min_ratio
+        prev_mean = sum(prev_pbl_values) / len(prev_pbl_values)
+        curr_mean = sum(curr_pbl) / len(curr_pbl)
+        late_afternoon_retreat = (
+            cfg.transition_pbl_established_min_m > 0.0
+            and prev_mean >= cfg.transition_pbl_established_min_m
+            and curr_mean < prev_mean
         )
+        if late_afternoon_retreat:
+            pbl_rising = None
+        else:
+            pbl_rising = curr_mean >= prev_mean * cfg.transition_pbl_min_ratio
 
     established = (
         len(strong_models) >= cfg.transition_min_models and has_meso and (pbl_rising is not False)
@@ -809,6 +828,7 @@ def main() -> None:
     parser.add_argument("--transition-wind", type=float, default=11.0)
     parser.add_argument("--transition-aero-mult", type=float, default=0.88)
     parser.add_argument("--transition-pbl-min-ratio", type=float, default=0.9)
+    parser.add_argument("--transition-pbl-established-min-m", type=float, default=400.0)
     parser.add_argument("--wind-weight", type=float, default=0.80)
     parser.add_argument("--dir-weight", type=float, default=0.20)
     parser.add_argument("--vis-weight", type=float, default=0.50)
@@ -852,6 +872,7 @@ def main() -> None:
         transition_wind_kmh=args.transition_wind,
         transition_aero_multiplier=args.transition_aero_mult,
         transition_pbl_min_ratio=args.transition_pbl_min_ratio,
+        transition_pbl_established_min_m=args.transition_pbl_established_min_m,
         wind_weight=args.wind_weight,
         dir_weight=args.dir_weight,
         visibility_penalty_weight=args.vis_weight,
