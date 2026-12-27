@@ -614,5 +614,99 @@ class TestWindowsAndSummary(unittest.TestCase):
         self.assertEqual(summary["best_status"], "NO_GO")
 
 
+def _make_dataset(forecasts: dict) -> dict:
+    """Build a minimal score_dataset input with one site using the given forecasts dict."""
+    return {
+        "date": "2026-01-01",
+        "window": "10h-17h",
+        "sites": [
+            {
+                "name": "Test Site",
+                "country": "FR",
+                "drive_min": 30,
+                "official": True,
+                "xc_star": False,
+                "sectors": [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}],
+                "forecasts": forecasts,
+            }
+        ],
+    }
+
+
+class TestScoreDatasetMissingModels(unittest.TestCase):
+    """Issue #13: absent EXPECTED_MODELS keys must be counted in low_confidence."""
+
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+
+    def _scored_site(self, forecasts: dict) -> dict:
+        return score_dataset(_make_dataset(forecasts), self.cfg)["sites"][0]
+
+    def _one_hour_forecast(self, model: str) -> list:
+        return [_valid_row("12:00")]
+
+    def test_all_expected_models_present_no_low_confidence(self) -> None:
+        """Four EXPECTED_MODELS all present → low_confidence False, missing_expected empty."""
+        forecasts = {
+            m: [_valid_row("12:00")]
+            for m in ["meteofrance_arome_france", "icon_d2", "ecmwf_ifs025", "gfs_seamless"]
+        }
+        site = self._scored_site(forecasts)
+        self.assertFalse(site["low_confidence"])
+        self.assertEqual(site["missing_expected_models"], [])
+
+    def test_one_absent_expected_model_not_low_confidence(self) -> None:
+        """One absent EXPECTED_MODEL (below low_conf_max_failed_models=2) → not low_confidence."""
+        forecasts = {
+            m: [_valid_row("12:00")]
+            for m in ["meteofrance_arome_france", "icon_d2", "ecmwf_ifs025"]
+        }
+        site = self._scored_site(forecasts)
+        self.assertIn("gfs_seamless", site["missing_expected_models"])
+        self.assertFalse(site["low_confidence"])
+
+    def test_two_absent_expected_models_triggers_low_confidence(self) -> None:
+        """Two absent EXPECTED_MODELS (>= low_conf_max_failed_models=2) → low_confidence True."""
+        forecasts = {m: [_valid_row("12:00")] for m in ["meteofrance_arome_france", "icon_d2"]}
+        site = self._scored_site(forecasts)
+        self.assertIn("ecmwf_ifs025", site["missing_expected_models"])
+        self.assertIn("gfs_seamless", site["missing_expected_models"])
+        self.assertTrue(site["low_confidence"])
+
+    def test_one_failed_one_absent_triggers_low_confidence(self) -> None:
+        """One erroring model + one absent EXPECTED_MODEL → combined count >= 2 → low_confidence."""
+        forecasts = {
+            "meteofrance_arome_france": [_valid_row("12:00")],
+            "icon_d2": [_valid_row("12:00")],
+            "ecmwf_ifs025": {"error": "timeout"},
+            # gfs_seamless absent
+        }
+        site = self._scored_site(forecasts)
+        self.assertIn("ecmwf_ifs025", site["failed_models"])
+        self.assertIn("gfs_seamless", site["missing_expected_models"])
+        self.assertTrue(site["low_confidence"])
+
+    def test_missing_expected_models_distinct_from_failed_models(self) -> None:
+        """Absent keys must appear in missing_expected_models, not failed_models."""
+        forecasts = {
+            "meteofrance_arome_france": [_valid_row("12:00")],
+            "icon_d2": [_valid_row("12:00")],
+            # ecmwf_ifs025 and gfs_seamless absent
+        }
+        site = self._scored_site(forecasts)
+        self.assertNotIn("ecmwf_ifs025", site["failed_models"])
+        self.assertNotIn("gfs_seamless", site["failed_models"])
+        self.assertIn("ecmwf_ifs025", site["missing_expected_models"])
+        self.assertIn("gfs_seamless", site["missing_expected_models"])
+
+    def test_hour_level_low_confidence_propagated_from_dataset(self) -> None:
+        """When low_confidence is True at site level, each scored hour must reflect it."""
+        forecasts = {m: [_valid_row("12:00")] for m in ["meteofrance_arome_france", "icon_d2"]}
+        site = self._scored_site(forecasts)
+        self.assertTrue(site["low_confidence"])
+        for h in site["hours"]:
+            self.assertTrue(h["low_confidence"], f"hour {h['hour']} missing low_confidence=True")
+
+
 if __name__ == "__main__":
     unittest.main()

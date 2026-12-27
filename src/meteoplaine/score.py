@@ -566,6 +566,8 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
         unavailable_models: list[str] = []
         available_models: set[str] = set()
 
+        missing_keys = [m for m in EXPECTED_MODELS if m not in forecasts]
+
         for model, payload in forecasts.items():
             if isinstance(payload, dict) and "error" in payload:
                 failed_models.append(model)
@@ -591,7 +593,9 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
 
         failed_unique = sorted(set(failed_models))
         unavailable_unique = sorted(set(unavailable_models))
-        low_confidence = len(failed_unique) >= cfg.low_conf_max_failed_models
+        # Count absent EXPECTED_MODELS keys alongside failed models for low_confidence.
+        # missing_keys stays separate from failed_models (no error payload was present).
+        low_confidence = len(failed_unique) + len(missing_keys) >= cfg.low_conf_max_failed_models
         no_meso_models = not any(m in MESO_MODELS for m in available_models)
         reduced_confidence = no_meso_models
 
