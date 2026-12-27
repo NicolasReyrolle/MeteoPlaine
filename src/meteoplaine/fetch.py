@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import http.client
 import json
 import os
@@ -20,6 +21,7 @@ from typing import Any
 
 from meteoplaine._dateutil import parse_date
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
+from meteoplaine._sun import solar_window
 
 MODELS = [
     "meteofrance_arome_france",
@@ -41,6 +43,12 @@ DEFAULT_TIMEOUT_S = 20.0
 DEFAULT_RETRIES = 3
 DEFAULT_BACKOFF_S = 1.0
 MAX_BACKOFF_S = 30.0
+
+# Default reference location: Volmerange-les-Mines (FR).
+# Used to compute the aeronautical-day window (sunrise − 30 min → sunset + 30 min)
+# when --start / --end are not provided explicitly.
+DEFAULT_REF_LAT = 49.442
+DEFAULT_REF_LON = 6.085
 
 
 def build_ssl_context() -> ssl.SSLContext:
@@ -419,8 +427,24 @@ def main() -> None:
         required=True,
         help="Target date: YYYY-MM-DD, 'today', 'tomorrow', 'D', or 'D+N' (e.g. D+2)",
     )
-    parser.add_argument("--start", type=int, default=10, help="Start hour (default: 10)")
-    parser.add_argument("--end", type=int, default=17, help="End hour (default: 17)")
+    parser.add_argument(
+        "--start", type=int, default=None, help="Start hour (overrides solar window)"
+    )
+    parser.add_argument(
+        "--end", type=int, default=None, help="End hour inclusive (overrides solar window)"
+    )
+    parser.add_argument(
+        "--ref-lat",
+        type=float,
+        default=DEFAULT_REF_LAT,
+        help=f"Reference latitude for solar window (default: {DEFAULT_REF_LAT})",
+    )
+    parser.add_argument(
+        "--ref-lon",
+        type=float,
+        default=DEFAULT_REF_LON,
+        help=f"Reference longitude for solar window (default: {DEFAULT_REF_LON})",
+    )
     parser.add_argument("--models", nargs="+", default=MODELS, help="Open-Meteo model names")
     parser.add_argument(
         "--sites-file",
@@ -477,11 +501,33 @@ def main() -> None:
         args.date = parse_date(args.date)
     except ValueError as exc:
         parser.error(str(exc))
-    if not (0 <= args.start <= 23):
+
+    manual_window = args.start is not None or args.end is not None
+    if manual_window:
+        # Explicit --start/--end override solar window; solar calculation is skipped.
+        start_hour = args.start if args.start is not None else 10
+        end_hour = args.end if args.end is not None else 17
+        print(
+            f"Solar window calculation disabled: using manual window {start_hour:02d}h-{end_hour:02d}h",
+            file=sys.stderr,
+        )
+    else:
+        # Derive start/end from the aeronautical day at the reference location.
+        try:
+            date_obj = datetime.date.fromisoformat(args.date)
+            start_hour, end_hour = solar_window(date_obj, args.ref_lat, args.ref_lon)
+        except ValueError as exc:
+            parser.error(f"Could not compute solar window: {exc}")
+        print(
+            f"Solar window for {args.date} at ({args.ref_lat}, {args.ref_lon}): "
+            f"{start_hour:02d}h-{end_hour:02d}h (UTC, aeronautical day ±30 min)"
+        )
+
+    if not (0 <= start_hour <= 23):
         parser.error("--start must be between 0 and 23")
-    if not (0 <= args.end <= 23):
+    if not (0 <= end_hour <= 23):
         parser.error("--end must be between 0 and 23")
-    if args.start > args.end:
+    if start_hour > end_hour:
         parser.error("--start must be <= --end")
     if args.batch_size < 1:
         parser.error("--batch-size must be >= 1")
@@ -508,8 +554,8 @@ def main() -> None:
         sites,
         args.models,
         args.date,
-        args.start,
-        args.end,
+        start_hour,
+        end_hour,
         batch_size=args.batch_size,
         max_workers=args.max_workers,
         timeout=args.timeout,
@@ -519,7 +565,7 @@ def main() -> None:
 
     result: dict[str, Any] = {
         "date": args.date,
-        "window": f"{args.start:02d}h-{args.end:02d}h",
+        "window": f"{start_hour:02d}h-{end_hour:02d}h",
         "models": args.models,
         "sites": site_entries,
     }

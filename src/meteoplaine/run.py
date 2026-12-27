@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import time
 from pathlib import Path
@@ -10,7 +11,10 @@ from typing import Any
 
 from meteoplaine._dateutil import parse_date
 from meteoplaine._pathguard import validate_cwd_path
+from meteoplaine._sun import solar_window
 from meteoplaine.fetch import (
+    DEFAULT_REF_LAT,
+    DEFAULT_REF_LON,
     DEFAULT_SITES_PATH,
     MODELS,
     fetch_all_forecasts,
@@ -37,6 +41,8 @@ def ensure_forecast(
     date: str,
     forecasts_dir: Path,
     max_age_hours: float,
+    start_hour: int,
+    end_hour: int,
     sites_path: Path = DEFAULT_SITES_PATH,
     max_drive: int | None = None,
 ) -> Path:
@@ -50,10 +56,12 @@ def ensure_forecast(
     if max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= max_drive]
 
-    site_entries, batch_count, error_count = fetch_all_forecasts(sites, MODELS, date, 10, 17)
+    site_entries, batch_count, error_count = fetch_all_forecasts(
+        sites, MODELS, date, start_hour, end_hour
+    )
     result: dict[str, Any] = {
         "date": date,
-        "window": "10h-17h",
+        "window": f"{start_hour:02d}h-{end_hour:02d}h",
         "models": MODELS,
         "sites": site_entries,
     }
@@ -85,6 +93,18 @@ def main() -> None:
         help=f"Directory for forecast JSON files (default: {DEFAULT_FORECASTS_DIR})",
     )
     parser.add_argument("--max-drive", type=int, default=None)
+    parser.add_argument(
+        "--ref-lat",
+        type=float,
+        default=DEFAULT_REF_LAT,
+        help=f"Reference latitude for solar window (default: {DEFAULT_REF_LAT})",
+    )
+    parser.add_argument(
+        "--ref-lon",
+        type=float,
+        default=DEFAULT_REF_LON,
+        help=f"Reference longitude for solar window (default: {DEFAULT_REF_LON})",
+    )
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--include-soup-only", action="store_true")
     parser.add_argument("-o", "--output", type=Path, default=None, help="Export scored JSON")
@@ -97,10 +117,26 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
-    forecast_file = ensure_forecast(date, forecasts_dir, args.max_age, max_drive=args.max_drive)
+    try:
+        date_obj = datetime.date.fromisoformat(date)
+        start_hour, end_hour = solar_window(date_obj, args.ref_lat, args.ref_lon)
+    except ValueError as exc:
+        parser.error(f"Could not compute solar window: {exc}")
+    print(
+        f"Solar window for {date} at ({args.ref_lat}, {args.ref_lon}): "
+        f"{start_hour:02d}h-{end_hour:02d}h (UTC, aeronautical day ±30 min)"
+    )
+
+    forecast_file = ensure_forecast(
+        date, forecasts_dir, args.max_age, start_hour, end_hour, max_drive=args.max_drive
+    )
 
     payload = json.loads(forecast_file.read_text(encoding="utf-8"))
-    cfg = ScoringConfig(include_soup_only=args.include_soup_only)
+    cfg = ScoringConfig(
+        start_hour_inclusive=start_hour,
+        end_hour_exclusive=end_hour,
+        include_soup_only=args.include_soup_only,
+    )
     scored = score_dataset(payload, cfg)
 
     if args.output:
