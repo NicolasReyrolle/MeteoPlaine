@@ -5,7 +5,7 @@
     "lat": 49.442,
     "lon": 6.085,
     "elevation_m": 420,
-    "drive_min": 10,
+    "drive_min": 5,
     "official": true,
     "xc_star": false,
     "sectors": [
@@ -264,7 +264,7 @@
     "lat": 48.545,
     "lon": 5.716,
     "elevation_m": 344,
-    "drive_min": 125,
+    "drive_min": 100,
     "official": true,
     "xc_star": false,
     "sectors": [
@@ -281,7 +281,7 @@
     "lat": 48.538,
     "lon": 5.710,
     "elevation_m": 381,
-    "drive_min": 115,
+    "drive_min": 100,
     "official": true,
     "xc_star": false,
     "sectors": [
@@ -359,7 +359,7 @@
     "lat": 48.431,
     "lon": 5.715,
     "elevation_m": 355,
-    "drive_min": 130,
+    "drive_min": 110,
     "official": true,
     "xc_star": true,
     "sectors": [
@@ -415,7 +415,7 @@
     "lat": 48.4087,
     "lon": 6.0689,
     "elevation_m": 533,
-    "drive_min": 110,
+    "drive_min": 95,
     "official": true,
     "xc_star": false,
     "sectors": [
@@ -594,7 +594,7 @@
     "lat": 48.8751,
     "lon": 5.5341,
     "elevation_m": 350,
-    "drive_min": 100,
+    "drive_min": 85,
     "official": true,
     "xc_star": false,
     "sectors": [
