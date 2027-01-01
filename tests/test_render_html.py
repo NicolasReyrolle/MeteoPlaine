@@ -281,10 +281,18 @@ def test_render_html_full_features() -> None:
     assert "420 m" in html
     assert "49.442, 6.085" in html
 
-    # Footer with timestamp, package version, and disclaimer
+    # Top disclaimer banner
+    assert "il ne remplace pas ta propre analyse météo" in html
+    assert 'class="banner disclaimer-banner"' in html
+
+    # Footer with timestamp, package version, full disclaimer, and recommended links
     assert "01/01/2027 à 18:30 (Europe/Paris)" in html
     assert importlib.metadata.version("meteoplaine") in html
-    assert "entière responsabilité" in html
+    assert "Avertissement &amp; Mentions" in html
+    assert "La responsabilité de l’analyse météo incombe exclusivement à chaque" in html
+    assert "Liens recommandés pour vérifier la météo en détail" in html
+    assert "SOFIA-Briefing" in html
+    assert "Météo-Parapente" in html
 
 
 def test_render_html_escapes_untrusted_site_names() -> None:
