@@ -38,10 +38,12 @@ def _make_hour(
     max_precip_mm: float = 0.0,
     ceiling_margin_m: float | None = 250.0,
     pbl_rising: bool | None = True,
+    marginal_reasons: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
         "hour": hour,
         "status": status,
+        "marginal_reasons": list(marginal_reasons or []),
         "feasibility_score": feasibility,
         "aerology_score": aerology,
         "dir_score": 90.0,
@@ -200,6 +202,7 @@ def test_render_html_full_features() -> None:
                         gust_max=28.0,
                         ceiling_limit=True,
                         ceiling_margin_low=True,
+                        marginal_reasons=["ceiling_margin_low", "gust_warn"],
                     )
                 ],
                 drive_min=25,
@@ -259,6 +262,7 @@ def test_render_html_full_features() -> None:
     assert "84.0" in html
     assert "GO" in html
     assert "MARGINAL" in html
+    assert "À vérifier : plafond limite, rafales" in html
     assert "SOUP_ONLY" in html
     assert "NO_GO" in html
     assert "XC*" in html

@@ -11,13 +11,32 @@ from meteoplaine.score import ScoringConfig, summarize_site
 NO_MESO_TAG = "CONFIANCE_REDUITE | SANS_MESO"
 NO_MESO_BADGE = f" [{NO_MESO_TAG}]"
 
+MARGINAL_REASON_LABELS: dict[str, str] = {
+    "fog_severe": "brouillard",
+    "ceiling_margin_low": "plafond limite",
+    "gust_warn": "rafales",
+    "combined_below_go": "score<65",
+    "transition_unestablished": "transition non etablie",
+    "low_confidence": "confiance faible",
+    "arome_missing": "AROME absent",
+}
+
+
+def format_marginal_reasons(reasons: list[str] | None) -> str:
+    """Format marginal reason codes as a concise comma-separated French string."""
+    if not reasons:
+        return ""
+    return ", ".join(MARGINAL_REASON_LABELS.get(r, r) for r in reasons)
+
 
 def _hour_tags(h: dict[str, Any]) -> str:
+    marginal_str = format_marginal_reasons(h.get("marginal_reasons"))
     parts = [
         " LIM" if h.get("ceiling_limit") else "",
         " OFF" if h.get("meso_both_off_sector") else "",
         " GFS_G_IGN" if h.get("gfs_gust_ignored") else "",
         " NO_PBL" if not h.get("pbl_available", True) else "",
+        f" [pourquoi: {marginal_str}]" if h.get("status") == "MARGINAL" and marginal_str else "",
     ]
     return "".join(parts)
 
@@ -151,11 +170,16 @@ def _site_tags(site: dict[str, Any], summary: dict[str, Any]) -> str:
 
 
 def _window_suffix(w: dict[str, Any]) -> str:
+    notes: list[str] = []
     if w.get("ceiling_limit") and w["fog_locked"]:
-        return " (plafond limite)"
-    if w["fog_locked"]:
-        return " (brouillard)"
-    return ""
+        notes.append("plafond limite")
+    elif w["fog_locked"]:
+        notes.append("brouillard")
+    if w.get("best_status") == "MARGINAL":
+        reasons_str = format_marginal_reasons(w.get("marginal_reasons"))
+        if reasons_str:
+            notes.append(reasons_str)
+    return f" ({'; '.join(notes)})" if notes else ""
 
 
 def _sort_key(item: tuple[dict[str, Any], dict[str, Any]]) -> tuple:
@@ -206,7 +230,9 @@ def _print_recommended(recommended: list[tuple[dict[str, Any], dict[str, Any]]])
 def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
     print(f"\nCreneaux isoles / a confirmer ({len(items)}) :")
     for site, summary in items:
-        win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        win_parts = [
+            f"{w['label']} {w['best_status']}{_window_suffix(w)}" for w in summary["windows"]
+        ]
         badge = NO_MESO_BADGE if site.get("no_meso_models") else ""
         print(
             f"  - {site['name']}{badge} ({site['drive_min']} min) | "
@@ -218,7 +244,9 @@ def _print_isolated_clear(items: list[tuple[dict[str, Any], dict[str, Any]]]) ->
 def _print_ceiling_limit(items: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
     print(f"\nPlafond limite uniquement ({len(items)}) :")
     for site, summary in items:
-        win_parts = [f"{w['label']} {w['best_status']}" for w in summary["windows"]]
+        win_parts = [
+            f"{w['label']} {w['best_status']}{_window_suffix(w)}" for w in summary["windows"]
+        ]
         print(
             f"  - {site['name']}{_site_tags(site, summary)} ({site['drive_min']} min) | "
             f"feas={summary['best_feas']:.1f} aero={summary['best_aero']:.1f} | "

@@ -602,6 +602,9 @@
                 <h2 class="card-title">{{ site.name }}</h2>
                 <div class="card-meta">
                   <span class="badge badge-{{ site.status_slug }}">{{ site.status_label }}</span>
+                  {% if site.marginal_reasons_str %}
+                  <span class="badge badge-warn">À vérifier : {{ site.marginal_reasons_str }}</span>
+                  {% endif %}
                   <span>{{ site.country }}</span>
                   <span>· {{ site.drive_min }} min</span>
                   {% if site.xc_star %}<span class="badge badge-info">XC*</span>{% endif %}
@@ -685,7 +688,10 @@
                     {% for h in site.hours %}
                     <tr>
                       <td>{{ h.local_hour }}</td>
-                      <td><span class="badge badge-{{ h.status_slug }}">{{ h.status_label }}</span></td>
+                      <td>
+                        <span class="badge badge-{{ h.status_slug }}">{{ h.status_label }}</span>
+                        {% if h.marginal_reasons_str %}<div class="confidence">{{ h.marginal_reasons_str }}</div>{% endif %}
+                      </td>
                       <td>{{ "%.1f"|format(h.feasibility_score) }}</td>
                       <td>{{ "%.1f"|format(h.aerology_score) }}</td>
                       <td>{{ "%.0f"|format(h.dir_score) }}</td>

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from meteoplaine._output import format_marginal_reasons
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 from meteoplaine.fetch import DEFAULT_SITES_PATH, load_sites
 from meteoplaine.score import STATUS_PRIORITY, ScoringConfig, summarize_site
@@ -234,11 +235,15 @@ def _prepare_hour(h: dict[str, Any]) -> dict[str, Any]:
     else:
         pbl_label = "↓"
     local_hour = str(h.get("hour", ""))
+    marginal_reasons_str = (
+        format_marginal_reasons(h.get("marginal_reasons")) if status == "MARGINAL" else ""
+    )
     return {
         "local_hour": local_hour,
         "status": status,
         "status_slug": status_slug,
         "status_label": status_label,
+        "marginal_reasons_str": marginal_reasons_str,
         "feasibility_score": float(h.get("feasibility_score", 0.0)),
         "aerology_score": float(h.get("aerology_score", 0.0)),
         "dir_score": float(h.get("dir_score", 0.0)),
@@ -284,9 +289,21 @@ def _prepare_site_card(
             "best_status": str(w["best_status"]),
             "fog_locked": bool(w.get("fog_locked", False)),
             "ceiling_limit": bool(w.get("ceiling_limit", False)),
+            "marginal_reasons_str": (
+                format_marginal_reasons(w.get("marginal_reasons"))
+                if w.get("best_status") == "MARGINAL"
+                else ""
+            ),
         }
         for w in summary["windows"]
     ]
+    marginal_reasons: list[str] = []
+    if best_status == "MARGINAL":
+        for w in summary["windows"]:
+            if w.get("best_status") == "MARGINAL":
+                for reason in w.get("marginal_reasons") or []:
+                    if reason not in marginal_reasons:
+                        marginal_reasons.append(reason)
     return {
         "name": str(site.get("name", "")),
         "country": str(site.get("country", "")),
@@ -299,6 +316,7 @@ def _prepare_site_card(
         "best_status": best_status,
         "status_slug": status_slug,
         "status_label": status_label,
+        "marginal_reasons_str": format_marginal_reasons(marginal_reasons),
         "best_priority": int(STATUS_PRIORITY.get(best_status, 0)),
         "has_clear_window": bool(summary["has_clear_window"]),
         "has_ceiling_limit": bool(summary["has_ceiling_limit"]),

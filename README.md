@@ -108,11 +108,15 @@ Options de `meteoplaine-fetch` :
 
 Options de `meteoplaine-score` :
 
-- `--verbose` : détail horaire complet par site.
-- `-o / --output PATH` : export des scores détaillés en JSON.
+- `--verbose` : détail horaire complet par site (inclut désormais les raisons expliquant pourquoi une heure est `MARGINAL`).
+- `-o / --output PATH` : export des scores détaillés en JSON (inclut `marginal_reasons` sur chaque heure et fenêtre).
 - `--end-hour H` : borne supérieure exclusive sur l'heure.
 - `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les recommandations.
 - `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, `--ceiling-margin-ideal`, `--ceiling-margin-marginal`, `--transition-pbl-min-ratio`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
+
+### Fonctionnement du scoring et statut `MARGINAL`
+
+Le fonctionnement détaillé du scoring (modèles, vent, orientation, dispersion, brouillard, rafales, plafond, transition, scores combinés, arbre de décision des statuts et raisons `MARGINAL` météo vs fiabilité) est documenté dans [docs/scoring.md](docs/scoring.md).
 
 ### Marge de plafond par rapport au décollage
 

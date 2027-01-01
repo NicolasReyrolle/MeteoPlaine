@@ -315,6 +315,40 @@ def is_transition_established(
     return established, len(strong_models), pbl_rising
 
 
+def _compute_marginal_reasons(
+    *,
+    fog_severe: bool,
+    ceiling_margin_low: bool,
+    max_gust: float,
+    combined: float,
+    established: bool,
+    low_confidence: bool,
+    arome_missing: bool,
+    no_meso_models: bool,
+    cfg: ScoringConfig,
+) -> list[str]:
+    """Return ordered reason codes explaining why an hour is MARGINAL instead of GO.
+
+    Weather-related causes are listed before reliability/data-coverage causes.
+    """
+    reasons: list[str] = []
+    if fog_severe:
+        reasons.append("fog_severe")
+    if ceiling_margin_low:
+        reasons.append("ceiling_margin_low")
+    if max_gust > cfg.gust_warn_kmh:
+        reasons.append("gust_warn")
+    if combined < 65.0:
+        reasons.append("combined_below_go")
+    if not established:
+        reasons.append("transition_unestablished")
+    if low_confidence:
+        reasons.append("low_confidence")
+    if arome_missing and not no_meso_models:
+        reasons.append("arome_missing")
+    return reasons
+
+
 def compute_feasibility_score(
     combined_score: float,
     aerology_score: float,
@@ -500,6 +534,22 @@ def score_hour(
     else:
         status = "MARGINAL"
 
+    marginal_reasons = (
+        _compute_marginal_reasons(
+            fog_severe=fog_severe,
+            ceiling_margin_low=ceiling_margin_low,
+            max_gust=max_gust,
+            combined=combined,
+            established=established,
+            low_confidence=low_confidence,
+            arome_missing=arome_missing,
+            no_meso_models=no_meso_models,
+            cfg=cfg,
+        )
+        if status == "MARGINAL"
+        else []
+    )
+
     low_cloud_ceiling_limit = (
         status != "NO_GO"
         and not fog_locked
@@ -550,6 +600,7 @@ def score_hour(
         "gfs_gust_ignored": gfs_gust_ignored,
         "gust_rule": gust_rule,
         "status": status,
+        "marginal_reasons": marginal_reasons,
     }
 
 
@@ -741,6 +792,7 @@ def merge_flyable_windows(
                 "fog_locked": h["fog_locked"],
                 "ceiling_limit": bool(h.get("ceiling_limit", False)),
                 "arome_missing": h["arome_missing"],
+                "marginal_reasons": list(h.get("marginal_reasons") or []),
             }
         else:
             current["end_int"] = hour_int + 1
@@ -754,6 +806,9 @@ def merge_flyable_windows(
                 h.get("ceiling_limit", False)
             )
             current["arome_missing"] = current["arome_missing"] or h["arome_missing"]
+            for reason in h.get("marginal_reasons") or []:
+                if reason not in current["marginal_reasons"]:
+                    current["marginal_reasons"].append(reason)
 
     if current is not None:
         windows.append(current)

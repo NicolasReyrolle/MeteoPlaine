@@ -710,5 +710,104 @@ class TestScoreDatasetMissingModels(unittest.TestCase):
             self.assertTrue(h["low_confidence"], f"hour {h['hour']} missing low_confidence=True")
 
 
+class TestMarginalReasons(unittest.TestCase):
+    """Issue #17: MARGINAL hours must explain why GO was not reached."""
+
+    def setUp(self) -> None:
+        self.cfg = ScoringConfig()
+        self.sectors = [{"min_deg": 202.5, "max_deg": 247.5, "role": "primary"}]
+
+    def _base_models(
+        self,
+        *,
+        wind: float = 15.0,
+        gust: float = 20.0,
+        cloud: float = 15.0,
+    ) -> dict[str, dict]:
+        return {
+            m: _valid_row("12:00", wind_kmh=wind, gust_kmh=gust, cloud_low_pct=cloud)
+            for m in ("meteofrance_arome_france", "icon_d2", "ecmwf_ifs025", "gfs_seamless")
+        }
+
+    def test_go_hour_has_empty_marginal_reasons(self) -> None:
+        res = score_hour(
+            "12:00",
+            self._base_models(),
+            self.sectors,
+            prev_pbl_values=[],
+            failed_models=[],
+            low_confidence=False,
+            drive_min=15,
+            cfg=self.cfg,
+        )
+        self.assertEqual(res["status"], "GO")
+        self.assertEqual(res["marginal_reasons"], [])
+
+    def test_gust_warn_sets_marginal_reason(self) -> None:
+        res = score_hour(
+            "12:00",
+            self._base_models(gust=29.0),
+            self.sectors,
+            prev_pbl_values=[],
+            failed_models=[],
+            low_confidence=False,
+            drive_min=15,
+            cfg=self.cfg,
+        )
+        self.assertEqual(res["status"], "MARGINAL")
+        self.assertIn("gust_warn", res["marginal_reasons"])
+
+    def test_weather_reasons_precede_reliability_reasons(self) -> None:
+        models = self._base_models(gust=29.0)
+        models.pop("meteofrance_arome_france")
+        res = score_hour(
+            "12:00",
+            models,
+            self.sectors,
+            prev_pbl_values=[],
+            failed_models=["meteofrance_arome_france"],
+            low_confidence=False,
+            drive_min=15,
+            cfg=self.cfg,
+        )
+        self.assertEqual(res["status"], "MARGINAL")
+        self.assertIn("gust_warn", res["marginal_reasons"])
+        self.assertIn("arome_missing", res["marginal_reasons"])
+        self.assertLess(
+            res["marginal_reasons"].index("gust_warn"),
+            res["marginal_reasons"].index("arome_missing"),
+        )
+
+    def test_merge_flyable_windows_aggregates_marginal_reasons(self) -> None:
+        hours = [
+            {
+                "hour": "11:00",
+                "status": "MARGINAL",
+                "aerology_score": 60.0,
+                "visibility_score": 70.0,
+                "combined_score": 60.0,
+                "feasibility_score": 60.0,
+                "fog_locked": False,
+                "ceiling_limit": False,
+                "arome_missing": False,
+                "marginal_reasons": ["gust_warn"],
+            },
+            {
+                "hour": "12:00",
+                "status": "MARGINAL",
+                "aerology_score": 60.0,
+                "visibility_score": 70.0,
+                "combined_score": 60.0,
+                "feasibility_score": 60.0,
+                "fog_locked": False,
+                "ceiling_limit": False,
+                "arome_missing": True,
+                "marginal_reasons": ["gust_warn", "arome_missing"],
+            },
+        ]
+        windows = merge_flyable_windows(hours, include_soup_only=False)
+        self.assertEqual(windows[0]["marginal_reasons"], ["gust_warn", "arome_missing"])
+
+
 if __name__ == "__main__":
     unittest.main()
