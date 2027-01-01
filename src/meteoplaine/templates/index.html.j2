@@ -211,6 +211,50 @@
     .banner-info { background: var(--info-bg); color: var(--info-fg); }
     .banner-danger { background: var(--danger-bg); color: var(--danger-fg); }
 
+    .disclaimer-banner {
+      font-size: 0.82rem;
+      line-height: 1.4;
+      border-color: var(--border);
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      margin-bottom: 12px;
+    }
+
+    .disclaimer-section {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .disclaimer-section h2 {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .disclaimer-section h3 {
+      margin: 12px 0 6px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+
+    .disclaimer-section p {
+      margin: 6px 0;
+    }
+
+    .disclaimer-section ul {
+      margin: 6px 0;
+      padding-left: 18px;
+    }
+
+    .disclaimer-section li {
+      margin: 3px 0;
+    }
+
     .cards {
       display: flex;
       flex-direction: column;
@@ -481,6 +525,14 @@
       </div>
     </header>
 
+    <aside class="banner disclaimer-banner" role="note" aria-label="Avertissement">
+      Ce scoring automatisé est un simple outil de présélection indicatif —
+      <strong>il ne remplace pas ta propre analyse météo</strong>. Vérifie toujours les
+      prévisions détaillées, les balises, les espaces aériens (NOTAM) et les conditions
+      réelles sur site avant de voler. L’auteur décline toute responsabilité quant à l’usage
+      de ces informations.
+    </aside>
+
     <nav class="tabs" role="tablist" aria-label="Périodes de prévision">
       {% for day in days %}
       <button
@@ -711,10 +763,62 @@
         Dernière mise à jour : <time datetime="{{ generated_at_iso }}">{{ generated_at_label }} (Europe/Paris)</time>
         · Version <strong>{{ app_version }}</strong>
       </p>
-      <p>
-        Avertissement : ces prévisions automatiques et scores indicatifs ne remplacent jamais l'analyse météorologique complète,
-        l'observation sur site ni le jugement du pilote. Le vol libre comporte des risques : volez sous votre entière responsabilité.
-      </p>
+      <section class="disclaimer-section" aria-labelledby="disclaimer-heading">
+        <h2 id="disclaimer-heading">Avertissement &amp; Mentions</h2>
+        <p>
+          Les classements, scores (<code>feas</code>, <code>aero</code>, etc.), statuts
+          (<code>GO</code>, <code>MARGINAL</code>, etc.) et recommandations publiés sur cette
+          page sont générés automatiquement à partir de modèles météorologiques numériques
+          (AROME, ICON-D2, ECMWF, GFS). Ils constituent <strong>uniquement une indication
+          préliminaire</strong> destinée à orienter ta recherche, et en aucun cas une validation
+          de vol ni une prévision officielle.
+        </p>
+        <p>
+          <strong>La responsabilité de l’analyse météo incombe exclusivement à chaque
+          pilote.</strong> Avant toute décision de déplacement ou de décollage, il t’appartient
+          de :
+        </p>
+        <ul>
+          <li>
+            Consulter les sources météorologiques officielles et détaillées (Météo-France, DWD,
+            prévisions aéronautiques, émagrammes, balises et webcams terrain) ;
+          </li>
+          <li>
+            Vérifier l’état réel du site, son ouverture, ses restrictions locales (saisonnalité,
+            chasse, accès club, arrêtés) ainsi que la réglementation aérienne en vigueur (NOTAM,
+            espaces aériens, zones actives) ;
+          </li>
+          <li>
+            Évaluer les conditions effectives sur place selon ton niveau, ton expérience et ton
+            matériel.
+          </li>
+        </ul>
+        <p>
+          L’auteur de cet outil décline toute responsabilité en cas d’erreur, d’omission,
+          d’indisponibilité des données, de divergence entre les modèles et les conditions
+          réelles, ou de tout incident, accident ou dommage matériel ou corporel résultant de
+          l’utilisation directe ou indirecte des informations affichées.
+        </p>
+        <h3>Liens recommandés pour vérifier la météo en détail</h3>
+        <ul>
+          <li>
+            <strong>Modèles haute résolution &amp; coupes :</strong>
+            Windy, Meteoblue, Météo-Parapente / Paraglidable
+          </li>
+          <li>
+            <strong>Temps réel terrain :</strong>
+            Balises météo FFVL / OpenWindMap / Holfuy et webcams locales
+          </li>
+          <li>
+            <strong>Espaces aériens &amp; NOTAM :</strong>
+            Cartes OACI / Mach 7 / FlyXC / SOFIA-Briefing (France), SkeyDrone / FBVL (Belgique)
+          </li>
+          <li>
+            <strong>Fiches sites &amp; restrictions :</strong>
+            FFVL (France), FBVL (Belgique), DHV (Allemagne)
+          </li>
+        </ul>
+      </section>
     </footer>
   </div>
 

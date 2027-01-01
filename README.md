@@ -161,7 +161,16 @@ Options de `meteoplaine-render` :
 - `--reference-date YYYY-MM-DD` : date de référence pour mapper `Aujourd'hui` / `Demain` / `J+2` (utile pour tester d'anciennes prévisions ; défaut : date du jour `Europe/Paris`).
 - `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les résumés et le classement.
 
-### 4. Lancer les tests
+### 4. Publication quotidienne sur GitHub Pages
+
+Le workflow [`.github/workflows/publish.yml`](.github/workflows/publish.yml) récupère, score et publie automatiquement les prévisions `J`, `J+1` et `J+2` sur GitHub Pages :
+
+- **URL publiée** : https://nicolasreyrolle.github.io/MeteoPlaine/
+- **Planification** : chaque jour à 8h00 et 19h00 heure de Paris (`Europe/Paris`), avec gestion automatique de l'heure d'été/hiver (double cron UTC + vérification de l'horaire planifié actif).
+- **Déclenchement manuel** : disponible via `workflow_dispatch` dans l'onglet Actions.
+- **Robustesse** : un échec ponctuel sur un modèle ou une journée (par ex. absence de modèles méso-échelle à `J+2`) n'empêche pas la publication des autres journées disponibles.
+
+### 5. Lancer les tests
 
 ```bash
 python -m unittest discover -s tests -v
