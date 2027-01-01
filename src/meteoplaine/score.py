@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Score hourly multi-model plain paragliding forecasts with strict fog, gust, direction, and coverage guards."""
 
 from __future__ import annotations

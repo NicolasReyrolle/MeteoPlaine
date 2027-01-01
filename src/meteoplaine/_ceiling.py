@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Elevation-aware ceiling clearance computation (LCL with PBL fallback)."""
 
 from __future__ import annotations

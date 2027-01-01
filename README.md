@@ -146,3 +146,11 @@ La stratégie de validation sur les journées de vol réelles (journal de vols, 
 Les améliorations prévues, anomalies et demandes d'évolution sont suivies dans les [issues GitHub du dépôt](https://github.com/NicolasReyrolle/MeteoPlaine/issues).
 
 Toute anomalie, amélioration ou nouvelle demande doit être ouverte sous forme d'issue GitHub.
+
+## Licence
+
+MeteoPlaine est distribué sous licence [GNU AGPL v3.0 ou ultérieure](LICENSE).
+
+La dépendance d'exécution `certifi` est sous MPL-2.0. `pywin32`, utilisé
+uniquement pour le développement sous Windows, comporte plusieurs licences ;
+ses propres fichiers de licence et notices s'appliquent à ses composants.

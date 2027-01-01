@@ -36,6 +36,11 @@ Always work on a dedicated branch, never directly on `main`. Branch naming: `<ty
 - Quality: `ruff format <files>`, `ruff check <files>` (scope rules: `instructions/coding-workflow.instructions.md`)
 - If a required command cannot run in the current environment (e.g. Windows venv activation on another OS, or a missing dependency), do not claim the check passed. Name the skipped command and the reason in the response, and list it as a follow-up.
 
+## License headers
+
+- Start every new Python file with `# SPDX-License-Identifier: AGPL-3.0-or-later`.
+- If a file has a shebang or encoding declaration, keep those first and place the SPDX header immediately after them.
+
 ## Topic-specific instructions
 
 More detailed, path-scoped rules live under `.github/instructions/` and are auto-attached when editing matching files:
