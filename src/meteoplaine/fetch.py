@@ -420,15 +420,7 @@ def fetch_all_forecasts(
     return site_entries, batch_count, error_count
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Fetch hourly Open-Meteo data for paragliding plain sites."
-    )
-    parser.add_argument(
-        "--date",
-        required=True,
-        help="Target date: YYYY-MM-DD, 'today', 'tomorrow', 'D', or 'D+N' (e.g. D+2)",
-    )
+def _add_window_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--start", type=int, default=None, help="Start hour (overrides solar window)"
     )
@@ -447,6 +439,9 @@ def main() -> None:
         default=DEFAULT_REF_LON,
         help=f"Reference longitude for solar window (default: {DEFAULT_REF_LON})",
     )
+
+
+def _add_fetch_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--models", nargs="+", default=MODELS, help="Open-Meteo model names")
     parser.add_argument(
         "--sites-file",
@@ -472,6 +467,9 @@ def main() -> None:
         default=DEFAULT_MAX_WORKERS,
         help=f"Maximum concurrent HTTP requests (default: {DEFAULT_MAX_WORKERS})",
     )
+
+
+def _add_request_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--timeout",
         type=float,
@@ -497,24 +495,43 @@ def main() -> None:
         default=None,
         help="Output JSON file path (default: meteo_plaine_<date>.json)",
     )
-    args = parser.parse_args()
 
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Fetch hourly Open-Meteo data for paragliding plain sites."
+    )
+    parser.add_argument(
+        "--date",
+        required=True,
+        help="Target date: YYYY-MM-DD, 'today', 'tomorrow', 'D', or 'D+N' (e.g. D+2)",
+    )
+    _add_window_arguments(parser)
+    _add_fetch_arguments(parser)
+    _add_request_arguments(parser)
+    return parser
+
+
+def _resolve_date(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     try:
         args.date = parse_date(args.date)
     except ValueError as exc:
         parser.error(str(exc))
 
+
+def _resolve_window(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> tuple[int, int]:
     manual_window = args.start is not None or args.end is not None
     if manual_window:
-        # Explicit --start/--end override solar window; solar calculation is skipped.
         start_hour = args.start if args.start is not None else 10
         end_hour = args.end if args.end is not None else 17
         print(
-            f"Solar window calculation disabled: using manual window {start_hour:02d}h-{end_hour:02d}h",
+            f"Solar window calculation disabled: "
+            f"using manual window {start_hour:02d}h-{end_hour:02d}h",
             file=sys.stderr,
         )
     else:
-        # Derive start/end from the aeronautical day at the reference location.
         try:
             date_obj = datetime.date.fromisoformat(args.date)
             start_hour, end_hour = solar_window(date_obj, args.ref_lat, args.ref_lon)
@@ -524,7 +541,15 @@ def main() -> None:
             f"Solar window for {args.date} at ({args.ref_lat}, {args.ref_lon}): "
             f"{start_hour:02d}h-{end_hour:02d}h (UTC, aeronautical day ±30 min)"
         )
+    return start_hour, end_hour
 
+
+def _validate_args(
+    args: argparse.Namespace,
+    start_hour: int,
+    end_hour: int,
+    parser: argparse.ArgumentParser,
+) -> None:
     if not (0 <= start_hour <= 23):
         parser.error("--start must be between 0 and 23")
     if not (0 <= end_hour <= 23):
@@ -542,16 +567,55 @@ def main() -> None:
     if args.backoff < 0:
         parser.error("--backoff must be >= 0")
 
-    sites_path = validate_confined_path(args.sites_file, DEFAULT_SITES_PATH.parent, "--sites-file")
+
+def _load_filtered_sites(args: argparse.Namespace) -> list[dict[str, Any]]:
+    sites_path = validate_confined_path(
+        args.sites_file, DEFAULT_SITES_PATH.parent, "--sites-file"
+    )
     sites = load_sites(sites_path)
     if args.max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= args.max_drive]
+    return sites
 
+
+def _save_forecast(
+    args: argparse.Namespace,
+    start_hour: int,
+    end_hour: int,
+    site_entries: list[dict[str, Any]],
+    batch_count: int,
+    error_count: int,
+) -> None:
     output_path = validate_cwd_path(
         args.output or Path(f"meteo_plaine_{args.date}.json"), "--output"
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    result: dict[str, Any] = {
+        "date": args.date,
+        "window": f"{start_hour:02d}h-{end_hour:02d}h",
+        "models": args.models,
+        "sites": site_entries,
+    }
+    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(
+        f"Saved {len(site_entries)} sites forecast to {output_path} "
+        f"({batch_count} batches, {error_count} errors)"
+    )
+    if error_count:
+        print(
+            f"Warning: {error_count} site/model forecast(s) failed and were recorded with errors.",
+            file=sys.stderr,
+        )
 
+
+def main() -> None:
+    parser = _build_parser()
+    args = parser.parse_args()
+    _resolve_date(args, parser)
+    start_hour, end_hour = _resolve_window(args, parser)
+    _validate_args(args, start_hour, end_hour, parser)
+
+    sites = _load_filtered_sites(args)
     site_entries, batch_count, error_count = fetch_all_forecasts(
         sites,
         args.models,
@@ -564,24 +628,7 @@ def main() -> None:
         retries=args.retries,
         backoff=args.backoff,
     )
-
-    result: dict[str, Any] = {
-        "date": args.date,
-        "window": f"{start_hour:02d}h-{end_hour:02d}h",
-        "models": args.models,
-        "sites": site_entries,
-    }
-
-    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(
-        f"Saved {len(site_entries)} sites forecast to {output_path} "
-        f"({batch_count} batches, {error_count} errors)"
-    )
-    if error_count:
-        print(
-            f"Warning: {error_count} site/model forecast(s) failed and were recorded with errors.",
-            file=sys.stderr,
-        )
+    _save_forecast(args, start_hour, end_hour, site_entries, batch_count, error_count)
 
 
 if __name__ == "__main__":
