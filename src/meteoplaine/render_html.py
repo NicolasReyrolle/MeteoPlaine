@@ -160,6 +160,13 @@ def _build_site_alerts(
         alerts.append(
             {"kind": "info", "label": f"Indispo : {', '.join(site['unavailable_models'])}"}
         )
+    missing_models = sorted(
+        set(site.get("missing_expected_models") or [])
+        - set(site.get("failed_models") or [])
+        - set(site.get("unavailable_models") or [])
+    )
+    if missing_models:
+        alerts.append({"kind": "warn", "label": f"Modèles manquants : {', '.join(missing_models)}"})
     if any(float(h.get("max_gust_kmh", 0.0)) >= cfg.gust_warn_kmh for h in hours):
         peak_gust = max(float(h.get("max_gust_kmh", 0.0)) for h in hours)
         alerts.append({"kind": "warn", "label": f"Rafales {peak_gust:.0f} km/h"})
