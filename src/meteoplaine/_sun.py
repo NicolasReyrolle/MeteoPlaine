@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Sunrise and sunset computation using the NOAA/Wikipedia solar equation.
 
 Accuracy is ±2 minutes for latitudes between 20° N and 60° N, which is
