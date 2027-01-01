@@ -314,6 +314,26 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         rows0 = cast(list[dict[str, Any]], results[0])
         self.assertEqual(rows0[0]["wind_kmh"], 15.0)
 
+    def test_single_site_batch_accepts_dict_payload(self) -> None:
+        """Open-Meteo returns a plain dict (not a list) for single-coordinate requests."""
+        sites = [_site("Solo", 49.4, 6.1)]
+
+        def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
+            return _FakeResponse(_open_meteo_payload(15.0))
+
+        results = fetch_batch_model(
+            sites,
+            "ecmwf_ifs025",
+            "2026-12-20",
+            10,
+            10,
+            urlopen_fn=fake_urlopen,
+            sleep_fn=lambda _: None,
+        )
+        self.assertEqual(len(results), 1)
+        rows0 = cast(list[dict[str, Any]], results[0])
+        self.assertEqual(rows0[0]["wind_kmh"], 15.0)
+
     def test_fetch_all_forecasts_preserves_order_with_concurrency(self) -> None:
         sites = [_site("S1", 49.1, 6.1), _site("S2", 49.2, 6.2), _site("S3", 49.3, 6.3)]
         models = ["icon_d2", "gfs_seamless"]

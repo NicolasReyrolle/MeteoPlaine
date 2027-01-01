@@ -272,6 +272,11 @@ def fetch_batch_model(
             urlopen_fn=urlopen_fn,
             sleep_fn=sleep_fn,
         )
+        # The Open-Meteo API returns a plain dict when called with a single coordinate
+        # and a list when called with multiple coordinates.  Normalise to list so the
+        # length check and item loop below work uniformly for both shapes.
+        if isinstance(payload, dict):
+            payload = [payload]
         if not isinstance(payload, list) or len(payload) != len(sites):
             got = len(payload) if isinstance(payload, list) else type(payload).__name__
             raise ValueError(f"Expected list of {len(sites)} payloads for {model}, got {got}")
