@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from meteoplaine._output import format_caution_reasons
 from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 from meteoplaine.fetch import DEFAULT_SITES_PATH, load_sites
 from meteoplaine.score import STATUS_PRIORITY, ScoringConfig, summarize_site
@@ -48,7 +49,7 @@ _FRENCH_MONTHS = (
 
 _STATUS_META: dict[str, tuple[str, str]] = {
     "GO": ("go", "GO"),
-    "MARGINAL": ("marginal", "MARGINAL"),
+    "CAUTION": ("caution", "à vérifier"),
     "SOUP_ONLY": ("soup-only", "SOUP_ONLY"),
     "NO_GO": ("no-go", "NO_GO"),
 }
@@ -234,11 +235,15 @@ def _prepare_hour(h: dict[str, Any]) -> dict[str, Any]:
     else:
         pbl_label = "↓"
     local_hour = str(h.get("hour", ""))
+    caution_reasons_str = (
+        format_caution_reasons(h.get("caution_reasons")) if status == "CAUTION" else ""
+    )
     return {
         "local_hour": local_hour,
         "status": status,
         "status_slug": status_slug,
         "status_label": status_label,
+        "caution_reasons_str": caution_reasons_str,
         "feasibility_score": float(h.get("feasibility_score", 0.0)),
         "aerology_score": float(h.get("aerology_score", 0.0)),
         "dir_score": float(h.get("dir_score", 0.0)),
@@ -269,6 +274,29 @@ def _site_sort_key(card: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _prepare_window(w: dict[str, Any]) -> dict[str, Any]:
+    is_caution = w.get("best_status") == "CAUTION"
+    return {
+        "label": _format_window_local(w),
+        "best_status": str(w["best_status"]),
+        "fog_locked": bool(w.get("fog_locked", False)),
+        "ceiling_limit": bool(w.get("ceiling_limit", False)),
+        "caution_reasons_str": format_caution_reasons(w.get("caution_reasons"))
+        if is_caution
+        else "",
+    }
+
+
+def _collect_caution_reasons(windows: list[dict[str, Any]]) -> list[str]:
+    seen: list[str] = []
+    for w in windows:
+        if w.get("best_status") == "CAUTION":
+            for reason in w.get("caution_reasons") or []:
+                if reason not in seen:
+                    seen.append(reason)
+    return seen
+
+
 def _prepare_site_card(
     site: dict[str, Any],
     cfg: ScoringConfig,
@@ -278,15 +306,10 @@ def _prepare_site_card(
     prepared_hours = [_prepare_hour(h) for h in raw_hours]
     best_status = str(summary["best_status"])
     status_slug, status_label = _STATUS_META.get(best_status, ("no-go", best_status))
-    windows_local = [
-        {
-            "label": _format_window_local(w),
-            "best_status": str(w["best_status"]),
-            "fog_locked": bool(w.get("fog_locked", False)),
-            "ceiling_limit": bool(w.get("ceiling_limit", False)),
-        }
-        for w in summary["windows"]
-    ]
+    windows_local = [_prepare_window(w) for w in summary["windows"]]
+    caution_reasons = (
+        _collect_caution_reasons(summary["windows"]) if best_status == "CAUTION" else []
+    )
     return {
         "name": str(site.get("name", "")),
         "country": str(site.get("country", "")),
@@ -299,6 +322,7 @@ def _prepare_site_card(
         "best_status": best_status,
         "status_slug": status_slug,
         "status_label": status_label,
+        "caution_reasons_str": format_caution_reasons(caution_reasons),
         "best_priority": int(STATUS_PRIORITY.get(best_status, 0)),
         "has_clear_window": bool(summary["has_clear_window"]),
         "has_ceiling_limit": bool(summary["has_ceiling_limit"]),

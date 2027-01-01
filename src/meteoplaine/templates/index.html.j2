@@ -18,9 +18,9 @@
       --go-bg: #d1fae5;
       --go-fg: #064e3b;
       --go-bar: #059669;
-      --marginal-bg: #fef08a;
-      --marginal-fg: #713f12;
-      --marginal-bar: #eab308;
+      --caution-bg: #fef08a;
+      --caution-fg: #713f12;
+      --caution-bar: #eab308;
       --soup-bg: #dbeafe;
       --soup-fg: #1e3a5f;
       --soup-bar: #5b7fa6;
@@ -48,9 +48,9 @@
         --go-bg: #0f3a2e;
         --go-fg: #6ee7b7;
         --go-bar: #10b981;
-        --marginal-bg: #42360a;
-        --marginal-fg: #fde047;
-        --marginal-bar: #facc15;
+        --caution-bg: #42360a;
+        --caution-fg: #fde047;
+        --caution-bar: #facc15;
         --soup-bg: #1c2c3d;
         --soup-fg: #bfdbfe;
         --soup-bar: #7da0c4;
@@ -270,7 +270,7 @@
     }
 
     article.card.status-go { border-left: 5px solid var(--go-bar); }
-    article.card.status-marginal { border-left: 5px solid var(--marginal-bar); }
+    article.card.status-caution { border-left: 5px solid var(--caution-bar); }
     article.card.status-soup-only { border-left: 5px solid var(--soup-bar); }
     article.card.status-no-go { border-left: 5px solid var(--nogo-bar); }
 
@@ -327,7 +327,7 @@
     }
 
     .badge-go { background: var(--go-bg); color: var(--go-fg); }
-    .badge-marginal { background: var(--marginal-bg); color: var(--marginal-fg); }
+    .badge-caution { background: var(--caution-bg); color: var(--caution-fg); }
     .badge-soup-only { background: var(--soup-bg); color: var(--soup-fg); }
     .badge-no-go { background: var(--nogo-bg); color: var(--nogo-fg); }
     .badge-neutral { background: var(--surface-alt); color: var(--text); }
@@ -407,12 +407,12 @@
       background: var(--go-bar);
     }
 
-    .tl-bar.status-marginal {
+    .tl-bar.status-caution {
       height: 10px;
       background: repeating-linear-gradient(
         -45deg,
-        var(--marginal-bar),
-        var(--marginal-bar) 4px,
+        var(--caution-bar),
+        var(--caution-bar) 4px,
         rgba(0, 0, 0, 0.22) 4px,
         rgba(0, 0, 0, 0.22) 6px
       );
@@ -602,6 +602,9 @@
                 <h2 class="card-title">{{ site.name }}</h2>
                 <div class="card-meta">
                   <span class="badge badge-{{ site.status_slug }}">{{ site.status_label }}</span>
+                  {% if site.caution_reasons_str %}
+                  <span class="badge badge-warn">À vérifier : {{ site.caution_reasons_str }}</span>
+                  {% endif %}
                   <span>{{ site.country }}</span>
                   <span>· {{ site.drive_min }} min</span>
                   {% if site.xc_star %}<span class="badge badge-info">XC*</span>{% endif %}
@@ -641,7 +644,7 @@
             <div class="timeline" aria-label="Frise horaire (heures Europe/Paris)">
               {% for h in site.hours %}
               <div class="tl-slot" title="{{ h.local_hour }} — {{ h.status_label }} | feas {{ '%.1f'|format(h.feasibility_score) }} | raf {{ '%.0f'|format(h.max_gust_kmh) }} km/h | nuages {{ '%.0f'|format(h.cloud_low_eff_pct) }}%">
-                <span class="tl-code" aria-hidden="true">{{ 'G' if h.status == 'GO' else ('M' if h.status == 'MARGINAL' else ('S' if h.status == 'SOUP_ONLY' else '×')) }}</span>
+                <span class="tl-code" aria-hidden="true">{{ 'G' if h.status == 'GO' else ('M' if h.status == 'CAUTION' else ('S' if h.status == 'SOUP_ONLY' else '×')) }}</span>
                 <div class="tl-bar-wrap">
                   <div class="tl-bar status-{{ h.status_slug }}"></div>
                 </div>
@@ -685,7 +688,10 @@
                     {% for h in site.hours %}
                     <tr>
                       <td>{{ h.local_hour }}</td>
-                      <td><span class="badge badge-{{ h.status_slug }}">{{ h.status_label }}</span></td>
+                      <td>
+                        <span class="badge badge-{{ h.status_slug }}">{{ h.status_label }}</span>
+                        {% if h.caution_reasons_str %}<div class="confidence">{{ h.caution_reasons_str }}</div>{% endif %}
+                      </td>
                       <td>{{ "%.1f"|format(h.feasibility_score) }}</td>
                       <td>{{ "%.1f"|format(h.aerology_score) }}</td>
                       <td>{{ "%.0f"|format(h.dir_score) }}</td>
@@ -767,7 +773,7 @@
         <h2 id="disclaimer-heading">Avertissement &amp; Mentions</h2>
         <p>
           Les classements, scores (<code>feas</code>, <code>aero</code>, etc.), statuts
-          (<code>GO</code>, <code>MARGINAL</code>, etc.) et recommandations publiés sur cette
+          (<code>GO</code>, <code>CAUTION</code>, etc.) et recommandations publiés sur cette
           page sont générés automatiquement à partir de modèles météorologiques numériques
           (AROME, ICON-D2, ECMWF, GFS). Ils constituent <strong>uniquement une indication
           préliminaire</strong> destinée à orienter ta recherche, et en aucun cas une validation

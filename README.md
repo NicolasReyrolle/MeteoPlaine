@@ -108,11 +108,15 @@ Options de `meteoplaine-fetch` :
 
 Options de `meteoplaine-score` :
 
-- `--verbose` : détail horaire complet par site.
-- `-o / --output PATH` : export des scores détaillés en JSON.
+- `--verbose` : détail horaire complet par site (inclut désormais les raisons expliquant pourquoi une heure est `CAUTION`).
+- `-o / --output PATH` : export des scores détaillés en JSON (inclut `caution_reasons` sur chaque heure et fenêtre).
 - `--end-hour H` : borne supérieure exclusive sur l'heure.
 - `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les recommandations.
 - `--fog-lock-pct`, `--fog-hard-pct`, `--fog-mult`, `--gust-warn`, `--hard-max-gust`, `--drive-penalty-per-min`, `--ceiling-margin-ideal`, `--ceiling-margin-marginal`, `--transition-pbl-min-ratio`, etc. : ajustement fin des paramètres de `ScoringConfig` (voir `meteoplaine-score --help`).
+
+### Fonctionnement du scoring et statut `CAUTION`
+
+Le fonctionnement détaillé du scoring (modèles, vent, orientation, dispersion, brouillard, rafales, plafond, transition, scores combinés, arbre de décision des statuts et raisons `CAUTION` météo vs fiabilité) est documenté dans [docs/scoring.md](docs/scoring.md).
 
 ### Marge de plafond par rapport au décollage
 
@@ -120,7 +124,7 @@ Options de `meteoplaine-score` :
 - `meteoplaine-score` estime la base nuageuse relative au décollage via le niveau de condensation (LCL $\approx 125 \times (T - T_d)$, avec repli sur `pbl_m` si `T`/`Td` sont absents) :
   - `marge_deco_m = (model_elevation_m + hauteur_agl) - elevation_m`
   - `>= 100 m` (défaut `--ceiling-margin-ideal`) : neutre.
-  - `50 m ≤ marge < 100 m` : pénalité sur le score combiné, statut plafonné à `MARGINAL`, flag `ceiling_limit` et classement dans la section `Plafond limite uniquement` (`PLAFOND_LIMITE`).
+  - `50 m ≤ marge < 100 m` : pénalité sur le score combiné, statut plafonné à `CAUTION`, flag `ceiling_limit` et classement dans la section `Plafond limite uniquement` (`PLAFOND_LIMITE`).
   - `< 50 m` (défaut `--ceiling-margin-marginal`) : `NO_GO`.
 - **Rétrocompatibilité** : si `elevation_m` (sur un site) ou `model_elevation_m` (sur un modèle) est absent d'un fichier de prévision existant, le calcul reste neutre et un avertissement explicite indique quels sites ou modèles sont concernés.
 

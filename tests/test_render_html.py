@@ -38,10 +38,12 @@ def _make_hour(
     max_precip_mm: float = 0.0,
     ceiling_margin_m: float | None = 250.0,
     pbl_rising: bool | None = True,
+    caution_reasons: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
         "hour": hour,
         "status": status,
+        "caution_reasons": list(caution_reasons or []),
         "feasibility_score": feasibility,
         "aerology_score": aerology,
         "dir_score": 90.0,
@@ -195,11 +197,12 @@ def test_render_html_full_features() -> None:
                 [
                     _make_hour(
                         "13:00",
-                        "MARGINAL",
+                        "CAUTION",
                         55.0,
                         gust_max=28.0,
                         ceiling_limit=True,
                         ceiling_margin_low=True,
+                        caution_reasons=["ceiling_margin_low", "gust_warn"],
                     )
                 ],
                 drive_min=25,
@@ -258,7 +261,8 @@ def test_render_html_full_features() -> None:
     assert "fenêtre solaire 08h-16h UTC" not in html
     assert "84.0" in html
     assert "GO" in html
-    assert "MARGINAL" in html
+    assert "CAUTION" in html
+    assert "À vérifier : plafond limite, rafales" in html
     assert "SOUP_ONLY" in html
     assert "NO_GO" in html
     assert "XC*" in html

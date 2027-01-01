@@ -71,7 +71,7 @@ class TestNullModelsHandling(unittest.TestCase):
         self.assertFalse(h["no_meso_models"])
         self.assertNotIn("meteofrance_arome_france", h["models_used"])
         self.assertGreater(h["aerology_score"], 85.0)
-        self.assertEqual(h["status"], "MARGINAL")
+        self.assertEqual(h["status"], "CAUTION")
 
     def test_arome_and_icon_all_null_allows_go_with_reduced_confidence(self) -> None:
         data = self._dataset(
@@ -221,7 +221,7 @@ class TestPblAvailability(unittest.TestCase):
         self.assertTrue(res_drop["pbl_available"])
         self.assertFalse(res_drop["pbl_rising"])
         self.assertFalse(res_drop["transition_established"])
-        self.assertEqual(res_drop["status"], "MARGINAL")
+        self.assertEqual(res_drop["status"], "CAUTION")
 
     def test_custom_transition_pbl_min_ratio_is_honored(self) -> None:
         strict_cfg = ScoringConfig(transition_pbl_min_ratio=0.95)
