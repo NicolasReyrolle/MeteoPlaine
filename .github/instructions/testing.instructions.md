@@ -30,6 +30,7 @@ excludeAgent: "code-review"
 - Use `setUpClass` for expensive shared state (e.g. loading and scoring frozen snapshots once per class).
 - Use `self.subTest(entry_id=...)` in journal tests so all entries run even if some fail.
 - Use small factory helpers with sensible defaults (`_model_row`, `_all_models`, `_site`) to keep test bodies concise. Define them at module level, not inside test classes.
+- Split composite assertions (`assert a and b`) into separate assertions for clearer failure messages.
 
 ## Float comparisons
 

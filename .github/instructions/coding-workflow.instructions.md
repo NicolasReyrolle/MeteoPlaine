@@ -21,6 +21,7 @@ excludeAgent: "code-review"
 - Use `# noqa: ...` or `# type: ignore` only when necessary and scoped to the smallest expression/line.
 - Break down complex functions into smaller helpers. Maximum cyclomatic complexity of 15 per function, as measured by mccabe (ruff rule C901), and maximum cognitive complexity of 15 per function (Sonar rule S3776).
 - Do not perform equality/inequality checks (`==`, `!=`) with floating-point values (Sonar rule S1244); use `math.isclose(...)` or ordered comparisons (`<=`, `>=`) instead.
+- Do not nest conditional expressions (Sonar rule S3358); extract nested ternaries into independent statements.
 - Keep functions under 50 lines. If a function must exceed 50 lines, state the reason in the response.
 - Each module must contain fewer than 1000 lines of code, for source and test files. If a change would push a module to 1000 or more lines, split it into smaller modules by feature area before finishing, and report the split in the response. This rule overrides the "minimal, targeted changes" preference; limit the split to the affected module.
 - In `__init__.py`, allow only import statements and `__all__` declarations.
