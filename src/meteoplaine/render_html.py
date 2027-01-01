@@ -274,6 +274,29 @@ def _site_sort_key(card: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _prepare_window(w: dict[str, Any]) -> dict[str, Any]:
+    is_marginal = w.get("best_status") == "MARGINAL"
+    return {
+        "label": _format_window_local(w),
+        "best_status": str(w["best_status"]),
+        "fog_locked": bool(w.get("fog_locked", False)),
+        "ceiling_limit": bool(w.get("ceiling_limit", False)),
+        "marginal_reasons_str": format_marginal_reasons(w.get("marginal_reasons"))
+        if is_marginal
+        else "",
+    }
+
+
+def _collect_marginal_reasons(windows: list[dict[str, Any]]) -> list[str]:
+    seen: list[str] = []
+    for w in windows:
+        if w.get("best_status") == "MARGINAL":
+            for reason in w.get("marginal_reasons") or []:
+                if reason not in seen:
+                    seen.append(reason)
+    return seen
+
+
 def _prepare_site_card(
     site: dict[str, Any],
     cfg: ScoringConfig,
@@ -283,27 +306,10 @@ def _prepare_site_card(
     prepared_hours = [_prepare_hour(h) for h in raw_hours]
     best_status = str(summary["best_status"])
     status_slug, status_label = _STATUS_META.get(best_status, ("no-go", best_status))
-    windows_local = [
-        {
-            "label": _format_window_local(w),
-            "best_status": str(w["best_status"]),
-            "fog_locked": bool(w.get("fog_locked", False)),
-            "ceiling_limit": bool(w.get("ceiling_limit", False)),
-            "marginal_reasons_str": (
-                format_marginal_reasons(w.get("marginal_reasons"))
-                if w.get("best_status") == "MARGINAL"
-                else ""
-            ),
-        }
-        for w in summary["windows"]
-    ]
-    marginal_reasons: list[str] = []
-    if best_status == "MARGINAL":
-        for w in summary["windows"]:
-            if w.get("best_status") == "MARGINAL":
-                for reason in w.get("marginal_reasons") or []:
-                    if reason not in marginal_reasons:
-                        marginal_reasons.append(reason)
+    windows_local = [_prepare_window(w) for w in summary["windows"]]
+    marginal_reasons = (
+        _collect_marginal_reasons(summary["windows"]) if best_status == "MARGINAL" else []
+    )
     return {
         "name": str(site.get("name", "")),
         "country": str(site.get("country", "")),
