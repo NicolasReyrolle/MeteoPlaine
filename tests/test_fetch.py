@@ -266,15 +266,15 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         rows2 = cast(list[dict[str, Any]], results[2])
         self.assertEqual(rows2[0]["wind_kmh"], 18.0)
 
-    def test_batch_failure_falls_back_to_per_site(self) -> None:
+    def test_batch_failure_records_error_for_all_sites_no_fallback(self) -> None:
+        """A batch-level failure records the error for every site in the batch.
+        No per-site fallback requests are issued; exactly one URL is called."""
         sites = [_site("Good", 49.4, 6.1), _site("Bad", 99.9, 6.2)]
         urls_called: list[str] = []
 
         def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
             urls_called.append(url)
-            if "49.4,99.9" in url or "99.9" in url:
-                raise _http_error(400)
-            return _FakeResponse(_open_meteo_payload(12.0))
+            raise _http_error(429)
 
         results = fetch_batch_model(
             sites,
@@ -282,23 +282,24 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
             "2026-12-20",
             10,
             11,
-            retries=1,
+            retries=0,
             backoff=0.0,
             urlopen_fn=fake_urlopen,
             sleep_fn=lambda _: None,
         )
-        self.assertEqual(len(urls_called), 3)
-        self.assertIsInstance(results[0], list)
-        rows0 = cast(list[dict[str, Any]], results[0])
-        self.assertEqual(rows0[0]["wind_kmh"], 12.0)
-        self.assertIsInstance(results[1], dict)
-        self.assertIn("error", results[1])
+        # Only one batch request; no per-site fallback.
+        self.assertEqual(len(urls_called), 1)
+        # Both sites receive an error record.
+        self.assertEqual(len(results), 2)
+        for result in results:
+            self.assertIsInstance(result, dict)
+            self.assertIn("error", result)
 
-    def test_single_site_batch_accepts_dict_payload(self) -> None:
+    def test_single_site_batch_accepts_list_payload(self) -> None:
         sites = [_site("Solo", 49.4, 6.1)]
 
         def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
-            return _FakeResponse(_open_meteo_payload(15.0))
+            return _FakeResponse([_open_meteo_payload(15.0)])
 
         results = fetch_batch_model(
             sites,
@@ -323,7 +324,7 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
             model = qs["models"][0]
             offset = 10.0 if model == "icon_d2" else 20.0
             payloads = [_open_meteo_payload(offset + float(lat) - 49.0) for lat in lats]
-            return _FakeResponse(payloads[0] if len(payloads) == 1 else payloads)
+            return _FakeResponse(payloads)
 
         entries, batch_count, error_count = fetch_all_forecasts(
             sites,
@@ -346,7 +347,7 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
         sites = [{**_site("S1", 49.1, 6.1), "elevation_m": 420}]
 
         def fake_urlopen(url: str, timeout: float, context: Any) -> _FakeResponse:
-            return _FakeResponse(_open_meteo_payload(10.0))
+            return _FakeResponse([_open_meteo_payload(10.0)])
 
         entries, _, error_count = fetch_all_forecasts(
             sites,
@@ -370,7 +371,7 @@ class TestBatchAndConcurrentFetching(unittest.TestCase):
             payload["elevation"] = 350.0
             payload["hourly"]["temperature_2m"] = [8.0, 10.0, 12.0]
             payload["hourly"]["dew_point_2m"] = [6.0, 7.0, 8.0]
-            return _FakeResponse(payload)
+            return _FakeResponse([payload])
 
         entries, _, error_count = fetch_all_forecasts(
             sites,

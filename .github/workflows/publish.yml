@@ -68,9 +68,11 @@ jobs:
 
       - name: Fetch, score and render J/J+1/J+2 forecasts
         if: steps.check_time.outputs.should_run == 'true'
+        timeout-minutes: 10
         shell: bash
         env:
           TZ: Europe/Paris
+          PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
           mkdir -p _site forecasts
