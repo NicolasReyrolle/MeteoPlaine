@@ -168,9 +168,11 @@ def test_classify_day_slots_maps_by_date() -> None:
         {"date": "2027-01-10", "sites": []},
     ]
     slots = classify_day_slots(datasets, ref)
-    assert slots["today"] is not None and slots["today"]["date"] == "2027-01-01"
+    assert slots["today"] is not None
+    assert slots["today"]["date"] == "2027-01-01"
     assert slots["tomorrow"] is None
-    assert slots["day2"] is not None and slots["day2"]["date"] == "2027-01-03"
+    assert slots["day2"] is not None
+    assert slots["day2"]["date"] == "2027-01-03"
 
 
 def test_render_html_full_features() -> None:
