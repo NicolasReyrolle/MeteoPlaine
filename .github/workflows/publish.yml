@@ -61,7 +61,7 @@ jobs:
 
       - name: Install package
         if: steps.check_time.outputs.should_run == 'true'
-        run: pip install . --no-index --no-deps --no-build-isolation
+        run: pip install -e . --no-index --no-deps --no-build-isolation
 
       - name: Fetch, score and render J/J+1/J+2 forecasts
         if: steps.check_time.outputs.should_run == 'true'
