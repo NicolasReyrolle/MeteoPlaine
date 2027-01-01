@@ -134,7 +134,7 @@ Options de `meteoplaine-score` :
 
 ### 3. Générer la page HTML locale (`meteoplaine-render`)
 
-À partir d'un ou plusieurs fichiers JSON scorés (générés via `-o`), `meteoplaine-render` produit un fichier `index.html` autonome et mobile-first (4 onglets : `Aujourd'hui`, `Demain`, `J+2`, `Tous les sites`, bascule automatique à `Demain` à partir de 19h locale, thème clair/sombre auto, heures converties en `Europe/Paris`) :
+À partir d'un ou plusieurs fichiers JSON scorés (générés via `-o`), `meteoplaine-render` produit un fichier `index.html` autonome et mobile-first (4 onglets : `Aujourd'hui`, `Demain`, `J+2`, `Tous les sites`, bascule automatique à `Demain` à partir de 19h locale, thème clair/sombre auto, heures en `Europe/Paris`) :
 
 ```bash
 # Exporter les scores des 3 jours

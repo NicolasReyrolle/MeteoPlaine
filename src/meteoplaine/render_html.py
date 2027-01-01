@@ -59,28 +59,6 @@ def get_app_version() -> str:
     return importlib.metadata.version("meteoplaine")
 
 
-def utc_hour_to_paris(date_str: str | None, hour_str: str) -> str:
-    """Convert a UTC 'HH:00' hour string on date_str to Europe/Paris 'HH:00'."""
-    if not date_str:
-        return hour_str
-    try:
-        date_obj = datetime.date.fromisoformat(date_str)
-        hour_int = int(hour_str[:2])
-        minute_int = int(hour_str[3:5]) if len(hour_str) >= 5 else 0
-        utc_dt = datetime.datetime(
-            date_obj.year,
-            date_obj.month,
-            date_obj.day,
-            hour_int,
-            minute_int,
-            tzinfo=datetime.UTC,
-        )
-        local_dt = utc_dt.astimezone(PARIS_TZ)
-        return local_dt.strftime("%H:%M")
-    except (ValueError, TypeError, IndexError):
-        return hour_str
-
-
 def format_french_date(date_str: str | None) -> str:
     """Format an ISO date YYYY-MM-DD as a compact French label (e.g. 'ven. 1 janv.')."""
     if not date_str:
@@ -123,16 +101,10 @@ def format_sectors(sectors: list[dict[str, Any]]) -> list[dict[str, str]]:
     return formatted
 
 
-def _format_window_local(window: dict[str, Any], date_str: str | None) -> str:
-    start_local = utc_hour_to_paris(date_str, str(window["start"]))
-    end_utc_int = int(window["end_int"])
-    if end_utc_int >= 24:
-        end_local = utc_hour_to_paris(date_str, "23:00")
-        end_h = (int(end_local[:2]) + 1) % 24
-        end_str = f"{end_h:02d}:00"
-    else:
-        end_str = utc_hour_to_paris(date_str, f"{end_utc_int:02d}:00")
-    return f"{start_local}–{end_str}"
+def _format_window_local(window: dict[str, Any]) -> str:
+    start_local = str(window["start"])
+    end_int = int(window["end_int"]) % 24
+    return f"{start_local}–{end_int:02d}:00"
 
 
 def _build_confidence(site: dict[str, Any]) -> dict[str, str]:
@@ -233,7 +205,7 @@ def _build_global_banners(scored: dict[str, Any]) -> list[dict[str, str]]:
     return banners
 
 
-def _prepare_hour(h: dict[str, Any], date_str: str | None) -> dict[str, Any]:
+def _prepare_hour(h: dict[str, Any]) -> dict[str, Any]:
     status = str(h.get("status", "NO_GO"))
     status_slug, status_label = _STATUS_META.get(status, ("no-go", status))
     margin = h.get("ceiling_margin_m")
@@ -245,9 +217,9 @@ def _prepare_hour(h: dict[str, Any], date_str: str | None) -> dict[str, Any]:
         pbl_label = "↑"
     else:
         pbl_label = "↓"
+    local_hour = str(h.get("hour", ""))
     return {
-        "local_hour": utc_hour_to_paris(date_str, str(h.get("hour", ""))),
-        "utc_hour": str(h.get("hour", "")),
+        "local_hour": local_hour,
         "status": status,
         "status_slug": status_slug,
         "status_label": status_label,
@@ -283,17 +255,16 @@ def _site_sort_key(card: dict[str, Any]) -> tuple[Any, ...]:
 
 def _prepare_site_card(
     site: dict[str, Any],
-    date_str: str | None,
     cfg: ScoringConfig,
 ) -> dict[str, Any]:
     summary = summarize_site(site, cfg=cfg)
     raw_hours = list(site.get("hours") or [])
-    prepared_hours = [_prepare_hour(h, date_str) for h in raw_hours]
+    prepared_hours = [_prepare_hour(h) for h in raw_hours]
     best_status = str(summary["best_status"])
     status_slug, status_label = _STATUS_META.get(best_status, ("no-go", best_status))
     windows_local = [
         {
-            "label": _format_window_local(w, date_str),
+            "label": _format_window_local(w),
             "best_status": str(w["best_status"]),
             "fog_locked": bool(w.get("fog_locked", False)),
             "ceiling_limit": bool(w.get("ceiling_limit", False)),
@@ -358,7 +329,7 @@ def _prepare_day_tab(
         }
     date_str = str(scored.get("date") or expected_date)
     cfg = _config_from_scored(scored, include_soup_only=include_soup_only)
-    cards = [_prepare_site_card(s, date_str, cfg) for s in (scored.get("sites") or [])]
+    cards = [_prepare_site_card(s, cfg) for s in (scored.get("sites") or [])]
     cards.sort(key=_site_sort_key, reverse=True)
     no_go_count = sum(1 for c in cards if c["is_no_go"])
     return {

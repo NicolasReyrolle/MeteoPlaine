@@ -14,13 +14,13 @@ from typing import Any
 
 from meteoplaine.render_html import (
     PARIS_TZ,
+    _format_window_local,
     classify_day_slots,
     format_french_date,
     format_sectors,
     main,
     prepare_directory_sites,
     render_html,
-    utc_hour_to_paris,
 )
 
 
@@ -132,11 +132,9 @@ def _sample_directory() -> list[dict[str, Any]]:
     ]
 
 
-def test_utc_hour_to_paris_winter_and_summer() -> None:
-    assert utc_hour_to_paris("2027-01-15", "12:00") == "13:00"
-    assert utc_hour_to_paris("2027-07-15", "12:00") == "14:00"
-    assert utc_hour_to_paris(None, "12:00") == "12:00"
-    assert utc_hour_to_paris("invalid", "12:00") == "12:00"
+def test_format_window_local_preserves_scored_hours() -> None:
+    assert _format_window_local({"start": "11:00", "end_int": 13}) == "11:00–13:00"
+    assert _format_window_local({"start": "23:00", "end_int": 24}) == "23:00–00:00"
 
 
 def test_format_french_date() -> None:
@@ -254,9 +252,10 @@ def test_render_html_full_features() -> None:
     assert "navigator.share" in html
     assert "navigator.clipboard" in html
 
-    # Statuses, Europe/Paris time conversion (11:00 UTC -> 12:00 Paris, 13:00 UTC -> 14:00 Paris)
+    # Statuses, scored hours are already in Europe/Paris (no shift)
     assert "SiteGo" in html
-    assert "12:00–14:00" in html
+    assert "11:00–13:00" in html
+    assert "fenêtre solaire 08h-16h UTC" not in html
     assert "84.0" in html
     assert "GO" in html
     assert "MARGINAL" in html

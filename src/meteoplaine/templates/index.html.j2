@@ -526,7 +526,7 @@
         <div class="toolbar">
           <span>
             {{ day.flyable_count }} site(s) volable(s) · {{ day.no_go_count }} NO_GO
-            {% if day.window_label %} · fenêtre solaire {{ day.window_label }} UTC{% endif %}
+            {% if day.window_label %} · fenêtre solaire {{ day.window_label }}{% endif %}
           </span>
           <label class="toggle-nogo">
             <input type="checkbox" class="nogo-checkbox" data-panel="panel-{{ day.id }}">
