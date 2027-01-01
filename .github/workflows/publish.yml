@@ -69,6 +69,8 @@ jobs:
       - name: Fetch, score and render J/J+1/J+2 forecasts
         if: steps.check_time.outputs.should_run == 'true'
         shell: bash
+        env:
+          TZ: Europe/Paris
         run: |
           set -euo pipefail
           mkdir -p _site forecasts
