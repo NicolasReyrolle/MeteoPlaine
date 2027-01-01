@@ -13,7 +13,7 @@
       "note": "Ça a volé correctement et tenu à Ockfen entre 14h30 et 16h, alors que ça a plouffé à Gringlay (classé #2 devant Ockfen #6 et Schoden #3, notamment à cause de nuages bas AROME plus faibles à Gringlay)."
     },
     "expect": {
-      "any_hour_status_in": ["MARGINAL", "GO"],
+      "any_hour_status_in": ["CAUTION", "GO"],
       "forbidden_statuses": ["NO_GO"]
     }
   },
@@ -26,12 +26,12 @@
     "window": ["12:00", "15:00"],
     "observed": {
       "flyable": true,
-      "quality": "marginal",
+      "quality": "caution",
       "conditions": ["creneau_intermittent", "plafond_localise", "rafales_moderees"],
       "note": "Ça volait plus ou moins entre 12h et 15h à Klüsserath."
     },
     "expect": {
-      "any_hour_status_in": ["MARGINAL", "GO"],
+      "any_hour_status_in": ["CAUTION", "GO"],
       "outranks": ["Klüsserath (SW)"]
     }
   },
@@ -49,7 +49,7 @@
       "note": "Faible avant 14h30 à Sion."
     },
     "expect": {
-      "any_hour_status_in": ["MARGINAL", "GO"],
+      "any_hour_status_in": ["CAUTION", "GO"],
       "forbidden_statuses": ["GO"]
     }
   },
@@ -68,7 +68,7 @@
     },
     "expect": {
       "all_hours_status_in": ["NO_GO", "SOUP_ONLY"],
-      "forbidden_statuses": ["GO", "MARGINAL"],
+      "forbidden_statuses": ["GO", "CAUTION"],
       "expect_fog_locked": true,
       "min_aerology_score": 60.0
     }
@@ -87,7 +87,7 @@
       "note": "A très bien volé à Volmerange toute l'après-midi."
     },
     "expect": {
-      "any_hour_status_in": ["GO", "MARGINAL"],
+      "any_hour_status_in": ["GO", "CAUTION"],
       "max_rank": 5
     }
   },
@@ -105,7 +105,7 @@
       "note": "A très bien volé à Volmerange toute l'après-midi."
     },
     "expect": {
-      "any_hour_status_in": ["GO", "MARGINAL"],
+      "any_hour_status_in": ["GO", "CAUTION"],
       "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
     }
@@ -124,7 +124,7 @@
       "note": "A très bien volé à Létanne avant midi."
     },
     "expect": {
-      "any_hour_status_in": ["GO", "MARGINAL"],
+      "any_hour_status_in": ["GO", "CAUTION"],
       "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
     }
@@ -160,7 +160,7 @@
       "note": "A très bien volé à Létanne après 15h."
     },
     "expect": {
-      "any_hour_status_in": ["GO", "MARGINAL"],
+      "any_hour_status_in": ["GO", "CAUTION"],
       "forbidden_statuses": ["NO_GO"],
       "max_rank": 5
     }

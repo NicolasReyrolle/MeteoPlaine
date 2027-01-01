@@ -11,7 +11,7 @@ from meteoplaine.score import ScoringConfig, summarize_site
 NO_MESO_TAG = "CONFIANCE_REDUITE | SANS_MESO"
 NO_MESO_BADGE = f" [{NO_MESO_TAG}]"
 
-MARGINAL_REASON_LABELS: dict[str, str] = {
+CAUTION_REASON_LABELS: dict[str, str] = {
     "fog_severe": "brouillard",
     "ceiling_margin_low": "plafond limite",
     "gust_warn": "rafales",
@@ -22,21 +22,21 @@ MARGINAL_REASON_LABELS: dict[str, str] = {
 }
 
 
-def format_marginal_reasons(reasons: list[str] | None) -> str:
-    """Format marginal reason codes as a concise comma-separated French string."""
+def format_caution_reasons(reasons: list[str] | None) -> str:
+    """Format caution reason codes as a concise comma-separated French string."""
     if not reasons:
         return ""
-    return ", ".join(MARGINAL_REASON_LABELS.get(r, r) for r in reasons)
+    return ", ".join(CAUTION_REASON_LABELS.get(r, r) for r in reasons)
 
 
 def _hour_tags(h: dict[str, Any]) -> str:
-    marginal_str = format_marginal_reasons(h.get("marginal_reasons"))
+    caution_str = format_caution_reasons(h.get("caution_reasons"))
     parts = [
         " LIM" if h.get("ceiling_limit") else "",
         " OFF" if h.get("meso_both_off_sector") else "",
         " GFS_G_IGN" if h.get("gfs_gust_ignored") else "",
         " NO_PBL" if not h.get("pbl_available", True) else "",
-        f" [pourquoi: {marginal_str}]" if h.get("status") == "MARGINAL" and marginal_str else "",
+        f" [à vérifier: {caution_str}]" if h.get("status") == "CAUTION" and caution_str else "",
     ]
     return "".join(parts)
 
@@ -175,7 +175,7 @@ def _window_suffix(w: dict[str, Any]) -> str:
         notes.append("plafond limite")
     elif w["fog_locked"]:
         notes.append("brouillard")
-    reasons_str = format_marginal_reasons(w.get("marginal_reasons"))
+    reasons_str = format_caution_reasons(w.get("caution_reasons"))
     if reasons_str:
         notes.append(reasons_str)
     return f" ({'; '.join(notes)})" if notes else ""

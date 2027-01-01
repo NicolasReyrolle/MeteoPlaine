@@ -301,7 +301,7 @@ class TestScoreHourPblRetreat(unittest.TestCase):
         # Reproduces 2026-11-28 Volmerange 16h:
         # 4 models with wind 11.2–17.0 km/h, prev PBL (15h GFS) = 555 m, curr GFS = 345 m.
         # Before fix: pbl_rising=False → established=False → aero*0.88 → NO_GO.
-        # After fix: late-afternoon retreat bypassed → established=True → MARGINAL.
+        # After fix: late-afternoon retreat bypassed → established=True → CAUTION.
         model_rows = {
             "meteofrance_arome_france": {
                 "wind_kmh": 11.2,
@@ -377,7 +377,7 @@ class TestScoreHour(unittest.TestCase):
             self.cfg,
         )
         self.assertTrue(res["arome_missing"])
-        self.assertEqual(res["status"], "MARGINAL")
+        self.assertEqual(res["status"], "CAUTION")
 
     def test_hard_fog_forces_no_go(self) -> None:
         rows = _all_models(cloud_low_pct=96.0)
@@ -527,7 +527,7 @@ class TestScoreHour(unittest.TestCase):
         self.assertFalse(res["gust_consensus_breach"])
         self.assertEqual(res["max_gust_kmh"], 32.4)
         self.assertEqual(res["raw_max_gust_kmh"], 37.1)
-        self.assertEqual(res["status"], "MARGINAL")
+        self.assertEqual(res["status"], "CAUTION")
 
     def test_confirmed_hard_gust_forces_no_go(self) -> None:
         rows = {
@@ -577,10 +577,10 @@ class TestWindowsAndSummary(unittest.TestCase):
     def test_merge_flyable_windows_splits_gaps(self) -> None:
         hours = [
             self._hour_entry("10:00", "NO_GO"),
-            self._hour_entry("11:00", "MARGINAL"),
+            self._hour_entry("11:00", "CAUTION"),
             self._hour_entry("12:00", "GO"),
             self._hour_entry("13:00", "NO_GO"),
-            self._hour_entry("14:00", "MARGINAL"),
+            self._hour_entry("14:00", "CAUTION"),
         ]
         windows = merge_flyable_windows(hours, include_soup_only=False)
         self.assertEqual([w["label"] for w in windows], ["11:00-13:00", "14:00-15:00"])
@@ -589,7 +589,7 @@ class TestWindowsAndSummary(unittest.TestCase):
     def test_summarize_site_sustained_clear_window(self) -> None:
         site = {
             "hours": [
-                self._hour_entry("11:00", "MARGINAL"),
+                self._hour_entry("11:00", "CAUTION"),
                 self._hour_entry("12:00", "GO"),
                 self._hour_entry("13:00", "NO_GO"),
             ]
@@ -602,7 +602,7 @@ class TestWindowsAndSummary(unittest.TestCase):
         self.assertEqual(summary["best_status"], "GO")
 
     def test_summarize_site_isolated_clear_window(self) -> None:
-        site = {"hours": [self._hour_entry("14:00", "MARGINAL")]}
+        site = {"hours": [self._hour_entry("14:00", "CAUTION")]}
         summary = summarize_site(site, self.cfg)
         self.assertTrue(summary["flyable"])
         self.assertTrue(summary["has_clear_window"])
@@ -711,7 +711,7 @@ class TestScoreDatasetMissingModels(unittest.TestCase):
 
 
 class TestMarginalReasons(unittest.TestCase):
-    """Issue #17: MARGINAL hours must explain why GO was not reached."""
+    """Issue #17: CAUTION hours must explain why GO was not reached."""
 
     def setUp(self) -> None:
         self.cfg = ScoringConfig()
@@ -729,7 +729,7 @@ class TestMarginalReasons(unittest.TestCase):
             for m in ("meteofrance_arome_france", "icon_d2", "ecmwf_ifs025", "gfs_seamless")
         }
 
-    def test_go_hour_has_empty_marginal_reasons(self) -> None:
+    def test_go_hour_has_empty_caution_reasons(self) -> None:
         res = score_hour(
             "12:00",
             self._base_models(),
@@ -741,9 +741,9 @@ class TestMarginalReasons(unittest.TestCase):
             cfg=self.cfg,
         )
         self.assertEqual(res["status"], "GO")
-        self.assertEqual(res["marginal_reasons"], [])
+        self.assertEqual(res["caution_reasons"], [])
 
-    def test_gust_warn_sets_marginal_reason(self) -> None:
+    def test_gust_warn_sets_caution_reason(self) -> None:
         res = score_hour(
             "12:00",
             self._base_models(gust=29.0),
@@ -754,8 +754,8 @@ class TestMarginalReasons(unittest.TestCase):
             drive_min=15,
             cfg=self.cfg,
         )
-        self.assertEqual(res["status"], "MARGINAL")
-        self.assertIn("gust_warn", res["marginal_reasons"])
+        self.assertEqual(res["status"], "CAUTION")
+        self.assertIn("gust_warn", res["caution_reasons"])
 
     def test_weather_reasons_precede_reliability_reasons(self) -> None:
         models = self._base_models(gust=29.0)
@@ -770,19 +770,19 @@ class TestMarginalReasons(unittest.TestCase):
             drive_min=15,
             cfg=self.cfg,
         )
-        self.assertEqual(res["status"], "MARGINAL")
-        self.assertIn("gust_warn", res["marginal_reasons"])
-        self.assertIn("arome_missing", res["marginal_reasons"])
+        self.assertEqual(res["status"], "CAUTION")
+        self.assertIn("gust_warn", res["caution_reasons"])
+        self.assertIn("arome_missing", res["caution_reasons"])
         self.assertLess(
-            res["marginal_reasons"].index("gust_warn"),
-            res["marginal_reasons"].index("arome_missing"),
+            res["caution_reasons"].index("gust_warn"),
+            res["caution_reasons"].index("arome_missing"),
         )
 
-    def test_merge_flyable_windows_aggregates_marginal_reasons(self) -> None:
+    def test_merge_flyable_windows_aggregates_caution_reasons(self) -> None:
         hours = [
             {
                 "hour": "11:00",
-                "status": "MARGINAL",
+                "status": "CAUTION",
                 "aerology_score": 60.0,
                 "visibility_score": 70.0,
                 "combined_score": 60.0,
@@ -790,11 +790,11 @@ class TestMarginalReasons(unittest.TestCase):
                 "fog_locked": False,
                 "ceiling_limit": False,
                 "arome_missing": False,
-                "marginal_reasons": ["gust_warn"],
+                "caution_reasons": ["gust_warn"],
             },
             {
                 "hour": "12:00",
-                "status": "MARGINAL",
+                "status": "CAUTION",
                 "aerology_score": 60.0,
                 "visibility_score": 70.0,
                 "combined_score": 60.0,
@@ -802,11 +802,11 @@ class TestMarginalReasons(unittest.TestCase):
                 "fog_locked": False,
                 "ceiling_limit": False,
                 "arome_missing": True,
-                "marginal_reasons": ["gust_warn", "arome_missing"],
+                "caution_reasons": ["gust_warn", "arome_missing"],
             },
         ]
         windows = merge_flyable_windows(hours, include_soup_only=False)
-        self.assertEqual(windows[0]["marginal_reasons"], ["gust_warn", "arome_missing"])
+        self.assertEqual(windows[0]["caution_reasons"], ["gust_warn", "arome_missing"])
 
 
 if __name__ == "__main__":

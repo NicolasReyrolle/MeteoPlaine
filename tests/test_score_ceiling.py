@@ -101,7 +101,7 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         self.assertTrue(marg["ceiling_margin_low"])
         self.assertFalse(marg["ceiling_margin_critical"])
         self.assertTrue(marg["ceiling_limit"])
-        self.assertEqual(marg["status"], "MARGINAL")
+        self.assertEqual(marg["status"], "CAUTION")
         self.assertLess(marg["combined_score"], ideal["combined_score"])
 
     def test_margin_below_50m_forces_no_go(self) -> None:
@@ -142,7 +142,7 @@ class TestCeilingMarginAndPlafondLimite(unittest.TestCase):
         )
         self.assertEqual(res["ceiling_margin_m"], 80.0)
         self.assertEqual(res["ceiling_margin_source"], "pbl")
-        self.assertEqual(res["status"], "MARGINAL")
+        self.assertEqual(res["status"], "CAUTION")
         self.assertTrue(res["ceiling_limit"])
 
     def test_missing_elevation_warnings_name_site_and_model(self) -> None:

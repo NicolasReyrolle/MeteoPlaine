@@ -13,7 +13,7 @@ Order: safety and platform policy > explicit user request > this file and `.gith
 - `src/meteoplaine/fetch.py` - CLI entry point `meteoplaine-fetch`; concurrent batched HTTP fetching with retry/backoff; outputs `meteo_plaine_<date>.json`
 - `src/meteoplaine/score.py` - CLI entry point `meteoplaine-score`; `ScoringConfig` frozen dataclass; pure scoring functions (`sector_score`, `wind_score`, `effective_low_cloud`, `effective_gusts`, `score_hour`); aggregation (`score_dataset`, `summarize_site`)
 - `src/meteoplaine/_output.py` - presentation layer (`print_verbose`, `print_recommendations`); no scoring logic
-- `docs/scoring.md` - accessible explanation of the scoring rules, `ScoringConfig` thresholds, status decision tree, and `MARGINAL` reasons
+- `docs/scoring.md` - accessible explanation of the scoring rules, `ScoringConfig` thresholds, status decision tree, and `CAUTION` reasons
 - `sites-parapente.json` - catalogue of 28 sites (name, lat, lon, sectors, drive_min, …)
 - `tests/test_fetch.py` - unit tests: URL building, retry classification, batch/fallback, concurrency ordering
 - `tests/test_score.py` - unit tests: sector geometry, wind scoring, fog/gust logic, hour scoring, window merging
@@ -67,7 +67,7 @@ If the priority or effort cannot be determined confidently, state an explicit as
 A task is complete when all of the following are true:
 
 1. Requested behavior is implemented.
-2. Whenever scoring logic, `ScoringConfig` thresholds/defaults, status rules (including `MARGINAL` reasons), or ranking/windowing behavior change, `docs/scoring.md` is updated to stay accurate.
+2. Whenever scoring logic, `ScoringConfig` thresholds/defaults, status rules (including `CAUTION` reasons), or ranking/windowing behavior change, `docs/scoring.md` is updated to stay accurate.
 3. Changed files are `ruff check` clean (configured in `pyproject.toml`), or existing unrelated issues are explicitly called out. Do not introduce new warnings in touched code.
 4. Relevant tests pass.
 5. Any new assumptions, trade-offs, or follow-ups are clearly reported.

@@ -47,7 +47,7 @@ Les lignes entièrement vides (`null`) — fréquentes au-delà de 48 h pour ARO
 - Estime la base nuageuse au-dessus du niveau de la mer à partir du niveau de condensation (LCL ≈ 125 × (T − Td)), avec repli sur `pbl_m` si `T`/`Td` sont absents :
   `marge = (model_elevation_m + hauteur_agl) − elevation_m`.
 - `>= 100 m` (`ceiling_margin_ideal_m`) : neutre.
-- `50 m ≤ marge < 100 m` : pénalité sur le score combiné, flag `ceiling_limit`, statut plafonné à `MARGINAL`.
+- `50 m ≤ marge < 100 m` : pénalité sur le score combiné, flag `ceiling_limit`, statut plafonné à `CAUTION`.
 - `< 50 m` (`ceiling_margin_marginal_m`) : `NO_GO`.
 - Si `elevation_m` ou `model_elevation_m` est manquant, le contrôle reste neutre et un avertissement est affiché.
 
@@ -84,15 +84,15 @@ Chaque heure reçoit un seul statut, évalué dans l’ordre strict ci-dessous :
    - transition établie (`established == True`) ;
    - AROME présent (ou aucun modèle méso-échelle disponible à long terme, auquel cas un badge `CONFIANCE_REDUITE | SANS_MESO` est affiché) ;
    - `max_gust <= 26.0 km/h` (`gust_warn_kmh`).
-5. **`MARGINAL`** (priorité `2`) : créneau **potentiellement volable mais à vérifier / avec prudence**, lorsqu’aucune condition bloquante de `NO_GO` n’est déclenchée mais qu’au moins un critère de `GO` manque.
+5. **`CAUTION`** (priorité `2`) : créneau **potentiellement volable mais à vérifier / avec prudence**, lorsqu’aucune condition bloquante de `NO_GO` n’est déclenchée mais qu’au moins un critère de `GO` manque.
 
-## 4. Comprendre le statut `MARGINAL` et ses raisons (`marginal_reasons`)
+## 4. Comprendre le statut `CAUTION` et ses raisons (`caution_reasons`)
 
-Le statut `MARGINAL` ne signifie pas « mauvais » : il signifie **« non bloquant, mais un ou plusieurs points empêchent un `GO` franc »**. Pour éviter l’effet « boîte noire », chaque heure `MARGINAL` expose une liste ordonnée `marginal_reasons` dans le JSON, affichée de façon concise en console (`--verbose` et recommandations) et dans le rendu HTML (`À vérifier : ...`).
+Le statut `CAUTION` ne signifie pas « mauvais » : il signifie **« non bloquant, mais un ou plusieurs points empêchent un `GO` franc »**. Pour éviter l’effet « boîte noire », chaque heure `CAUTION` expose une liste ordonnée `caution_reasons` dans le JSON, affichée de façon concise en console (`--verbose` et recommandations) et dans le rendu HTML (`À vérifier : ...`).
 
 Les causes **météo** sont toujours listées avant les causes de **fiabilité / données** :
 
-| Code (`marginal_reasons`) | Libellé affiché | Catégorie | Déclencheur |
+| Code (`caution_reasons`) | Libellé affiché | Catégorie | Déclencheur |
 | :--- | :--- | :--- | :--- |
 | `fog_severe` | `brouillard` | Météo | Brouillard verrouillé / sévère (`fog_locked` ou `fog_hard`) non bloqué en `NO_GO` |
 | `ceiling_margin_low` | `plafond limite` | Météo | Marge de plafond entre `50 m` et `100 m` au-dessus du décollage |
@@ -102,18 +102,18 @@ Les causes **météo** sont toujours listées avant les causes de **fiabilité /
 | `low_confidence` | `confiance faible` | Fiabilité / données | Au moins 2 modèles attendus en erreur ou absents (`low_conf_max_failed_models`) |
 | `arome_missing` | `AROME absent` | Fiabilité / données | `meteofrance_arome_france` manquant alors qu’un autre modèle méso-échelle reste présent |
 
-Lorsque le statut est `GO`, `SOUP_ONLY` ou `NO_GO`, `marginal_reasons` vaut toujours `[]`.
+Lorsque le statut est `GO`, `SOUP_ONLY` ou `NO_GO`, `caution_reasons` vaut toujours `[]`.
 
 ## 5. Regroupement en créneaux et classement des sites
 
-- Les heures volables consécutives (`GO`, `MARGINAL`, et `SOUP_ONLY` si `--include-soup-only`) sont fusionnées en fenêtres horaires (`merge_flyable_windows`). Chaque fenêtre agrège aussi les `marginal_reasons` rencontrées sur ses heures `MARGINAL`.
+- Les heures volables consécutives (`GO`, `CAUTION`, et `SOUP_ONLY` si `--include-soup-only`) sont fusionnées en fenêtres horaires (`merge_flyable_windows`). Chaque fenêtre agrège aussi les `caution_reasons` rencontrées sur ses heures `CAUTION`.
 - Les sites sont répartis en 5 catégories (`_classify_site` dans `src/meteoplaine/_output.py`) :
   1. **Recommandés** : au moins une fenêtre dégagée d’au moins `2 h` (`min_clear_window_hours`).
   2. **Créneaux isolés / à confirmer** : fenêtre dégagée de moins de `2 h`.
   3. **Plafond limite uniquement** : créneaux volables uniquement sous plafond limite (`ceiling_limit`).
   4. **Sous plafond / brouillard uniquement** : créneaux `SOUP_ONLY` ou `fog_locked`.
   5. **Données incomplètes (non classés)** : `low_confidence == True`.
-- Le tri privilégie : meilleur statut (`GO > MARGINAL > SOUP_ONLY`), présence d’une fenêtre dégagée, `feasibility_score`, `combined_score`, `aerology_score`, puis temps de trajet le plus court.
+- Le tri privilégie : meilleur statut (`GO > CAUTION > SOUP_ONLY`), présence d’une fenêtre dégagée, `feasibility_score`, `combined_score`, `aerology_score`, puis temps de trajet le plus court.
 
 ## 6. Ajuster les paramètres en ligne de commande
 
