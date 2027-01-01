@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Path traversal guards for CLI argument validation."""
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Shared numeric parsing helpers for scoring modules."""
 
 from __future__ import annotations

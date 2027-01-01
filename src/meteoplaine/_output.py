@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Console output helpers: verbose hour-by-hour and ranked recommendations."""
 
 from __future__ import annotations
