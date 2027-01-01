@@ -251,33 +251,16 @@ def fetch_batch_model(
     urlopen_fn: Callable[..., Any] = urllib.request.urlopen,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[list[dict[str, Any]] | dict[str, str]]:
-    """Fetch hourly data for a batch of sites and a single model, with per-site fallback."""
+    """Fetch hourly data for a batch of sites and a single model.
+
+    On any batch-level failure the error is recorded for all sites in the batch
+    and logged to stderr.  There is no per-site fallback: a single failed batch
+    request must not fan out into N sequential retried requests, which would
+    magnify the load on the API (especially on 429) and can block the process
+    for many minutes.
+    """
     if not sites:
         return []
-    if len(sites) == 1:
-        try:
-            return [
-                fetch_site_model(
-                    sites[0],
-                    model,
-                    target_date,
-                    start_hour,
-                    end_hour,
-                    timeout=timeout,
-                    retries=retries,
-                    backoff=backoff,
-                    urlopen_fn=urlopen_fn,
-                    sleep_fn=sleep_fn,
-                )
-            ]
-        except (
-            OSError,
-            ValueError,
-            RuntimeError,
-            urllib.error.URLError,
-            http.client.HTTPException,
-        ) as exc:
-            return [{"error": str(exc)}]
 
     url = build_forecast_url(sites, model, target_date)
     try:
@@ -289,6 +272,11 @@ def fetch_batch_model(
             urlopen_fn=urlopen_fn,
             sleep_fn=sleep_fn,
         )
+        # The Open-Meteo API returns a plain dict when called with a single coordinate
+        # and a list when called with multiple coordinates.  Normalise to list so the
+        # length check and item loop below work uniformly for both shapes.
+        if isinstance(payload, dict):
+            payload = [payload]
         if not isinstance(payload, list) or len(payload) != len(sites):
             got = len(payload) if isinstance(payload, list) else type(payload).__name__
             raise ValueError(f"Expected list of {len(sites)} payloads for {model}, got {got}")
@@ -302,34 +290,16 @@ def fetch_batch_model(
             else:
                 results.append(_parse_hourly_rows(item, start_hour, end_hour))
         return results
-    except (OSError, ValueError, RuntimeError, urllib.error.URLError, http.client.HTTPException):
-        # Isolate failing coordinates or recover partial data when a batch request fails.
-        fallback_results: list[list[dict[str, Any]] | dict[str, str]] = []
-        for site in sites:
-            try:
-                fallback_results.append(
-                    fetch_site_model(
-                        site,
-                        model,
-                        target_date,
-                        start_hour,
-                        end_hour,
-                        timeout=timeout,
-                        retries=retries,
-                        backoff=backoff,
-                        urlopen_fn=urlopen_fn,
-                        sleep_fn=sleep_fn,
-                    )
-                )
-            except (
-                OSError,
-                ValueError,
-                RuntimeError,
-                urllib.error.URLError,
-                http.client.HTTPException,
-            ) as site_exc:
-                fallback_results.append({"error": str(site_exc)})
-        return fallback_results
+    except Exception as exc:  # noqa: BLE001
+        site_names = ", ".join(s["name"] for s in sites)
+        print(
+            f"[fetch] ERROR model={model} batch={len(sites)} sites ({site_names}): "
+            f"{type(exc).__name__}: {exc}",
+            file=sys.stderr,
+            flush=True,
+        )
+        error_record: dict[str, str] = {"error": str(exc)}
+        return [error_record] * len(sites)
 
 
 def _chunk_indices(total: int, batch_size: int) -> list[list[int]]:
@@ -519,9 +489,7 @@ def _resolve_date(args: argparse.Namespace, parser: argparse.ArgumentParser) -> 
         parser.error(str(exc))
 
 
-def _resolve_window(
-    args: argparse.Namespace, parser: argparse.ArgumentParser
-) -> tuple[int, int]:
+def _resolve_window(args: argparse.Namespace, parser: argparse.ArgumentParser) -> tuple[int, int]:
     manual_window = args.start is not None or args.end is not None
     if manual_window:
         start_hour = args.start if args.start is not None else 10
@@ -569,9 +537,7 @@ def _validate_args(
 
 
 def _load_filtered_sites(args: argparse.Namespace) -> list[dict[str, Any]]:
-    sites_path = validate_confined_path(
-        args.sites_file, DEFAULT_SITES_PATH.parent, "--sites-file"
-    )
+    sites_path = validate_confined_path(args.sites_file, DEFAULT_SITES_PATH.parent, "--sites-file")
     sites = load_sites(sites_path)
     if args.max_drive is not None:
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= args.max_drive]

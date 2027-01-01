@@ -68,16 +68,18 @@ jobs:
 
       - name: Fetch, score and render J/J+1/J+2 forecasts
         if: steps.check_time.outputs.should_run == 'true'
+        timeout-minutes: 10
         shell: bash
         env:
           TZ: Europe/Paris
+          PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
           mkdir -p _site forecasts
           inputs=()
           for day in today tomorrow D+2; do
             out="forecasts/scored_${day}.json"
-            if meteoplaine-run --date "$day" --max-age 0 -o "$out" &&
+            if meteoplaine-run --date "$day" --max-age 0 --retries 1 -o "$out" &&
               python -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not any(s.get("hours") for s in d.get("sites", [])))' "$out"; then
               inputs+=("$out")
             else

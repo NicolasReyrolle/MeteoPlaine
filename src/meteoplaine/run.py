@@ -15,8 +15,10 @@ from meteoplaine._dateutil import parse_date
 from meteoplaine._pathguard import validate_cwd_path
 from meteoplaine._sun import solar_window
 from meteoplaine.fetch import (
+    DEFAULT_BACKOFF_S,
     DEFAULT_REF_LAT,
     DEFAULT_REF_LON,
+    DEFAULT_RETRIES,
     DEFAULT_SITES_PATH,
     MODELS,
     fetch_all_forecasts,
@@ -47,6 +49,8 @@ def ensure_forecast(
     end_hour: int,
     sites_path: Path = DEFAULT_SITES_PATH,
     max_drive: int | None = None,
+    retries: int = DEFAULT_RETRIES,
+    backoff: float = DEFAULT_BACKOFF_S,
 ) -> Path:
     out = forecast_path(date, forecasts_dir)
     if not is_stale(out, max_age_hours):
@@ -59,7 +63,7 @@ def ensure_forecast(
         sites = [s for s in sites if int(s.get("drive_min", 9999)) <= max_drive]
 
     site_entries, batch_count, error_count = fetch_all_forecasts(
-        sites, MODELS, date, start_hour, end_hour
+        sites, MODELS, date, start_hour, end_hour, retries=retries, backoff=backoff
     )
     result: dict[str, Any] = {
         "date": date,
@@ -107,6 +111,18 @@ def main() -> None:
         default=DEFAULT_REF_LON,
         help=f"Reference longitude for solar window (default: {DEFAULT_REF_LON})",
     )
+    parser.add_argument(
+        "--retries",
+        type=int,
+        default=DEFAULT_RETRIES,
+        help=f"Retry attempts on transient errors (default: {DEFAULT_RETRIES})",
+    )
+    parser.add_argument(
+        "--backoff",
+        type=float,
+        default=DEFAULT_BACKOFF_S,
+        help=f"Base exponential backoff delay in seconds (default: {DEFAULT_BACKOFF_S})",
+    )
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--include-soup-only", action="store_true")
     parser.add_argument("-o", "--output", type=Path, default=None, help="Export scored JSON")
@@ -130,7 +146,14 @@ def main() -> None:
     )
 
     forecast_file = ensure_forecast(
-        date, forecasts_dir, args.max_age, start_hour, end_hour, max_drive=args.max_drive
+        date,
+        forecasts_dir,
+        args.max_age,
+        start_hour,
+        end_hour,
+        max_drive=args.max_drive,
+        retries=args.retries,
+        backoff=args.backoff,
     )
 
     payload = json.loads(forecast_file.read_text(encoding="utf-8"))
