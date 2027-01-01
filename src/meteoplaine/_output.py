@@ -175,10 +175,9 @@ def _window_suffix(w: dict[str, Any]) -> str:
         notes.append("plafond limite")
     elif w["fog_locked"]:
         notes.append("brouillard")
-    if w.get("best_status") == "MARGINAL":
-        reasons_str = format_marginal_reasons(w.get("marginal_reasons"))
-        if reasons_str:
-            notes.append(reasons_str)
+    reasons_str = format_marginal_reasons(w.get("marginal_reasons"))
+    if reasons_str:
+        notes.append(reasons_str)
     return f" ({'; '.join(notes)})" if notes else ""
 
 
