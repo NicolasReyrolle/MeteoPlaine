@@ -29,18 +29,21 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ "${EVENT_NAME}" != "schedule" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          paris_hour=$(TZ=Europe/Paris date +%H)
-          echo "Current Europe/Paris hour: ${paris_hour}"
-          if [ "${paris_hour}" = "08" ] || [ "${paris_hour}" = "19" ]; then
+          expected_cron="0 7,18 * * *"
+          if [ "$(TZ=Europe/Paris date +%z)" = "+0200" ]; then
+            expected_cron="0 6,17 * * *"
+          fi
+          if [ "${EVENT_SCHEDULE}" = "${expected_cron}" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping run outside 08:00 / 19:00 Europe/Paris."
+            echo "Skipping inactive seasonal schedule."
           fi
 
       - name: Checkout repository
