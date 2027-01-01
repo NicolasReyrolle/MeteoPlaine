@@ -72,7 +72,8 @@ jobs:
           inputs=()
           for day in today tomorrow D+2; do
             out="forecasts/scored_${day}.json"
-            if meteoplaine-run --date "$day" --max-age 0 -o "$out"; then
+            if meteoplaine-run --date "$day" --max-age 0 -o "$out" &&
+              python -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not any(s.get("hours") for s in d.get("sites", [])))' "$out"; then
               inputs+=("$out")
             else
               echo "::warning::Failed to generate forecast for ${day}"
