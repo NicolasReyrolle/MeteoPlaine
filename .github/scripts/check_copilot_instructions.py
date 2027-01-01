@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 """Validate enforceable repository rules from copilot instructions.
 
 This script intentionally checks only objective/measurable constraints.
