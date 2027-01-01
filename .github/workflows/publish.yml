@@ -1,0 +1,110 @@
+name: Publish forecasts to GitHub Pages
+
+on:
+  schedule:
+    # UTC+2 (heure d'été Europe/Paris) : 06:00 UTC = 08:00, 17:00 UTC = 19:00
+    - cron: "0 6,17 * * *"
+    # UTC+1 (heure d'hiver Europe/Paris) : 07:00 UTC = 08:00, 18:00 UTC = 19:00
+    - cron: "0 7,18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check_time.outputs.should_run }}
+
+    steps:
+      - name: Check Europe/Paris schedule hour
+        id: check_time
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ "${EVENT_NAME}" != "schedule" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          expected_cron="0 7,18 * * *"
+          if [ "$(TZ=Europe/Paris date +%z)" = "+0200" ]; then
+            expected_cron="0 6,17 * * *"
+          fi
+          if [ "${EVENT_SCHEDULE}" = "${expected_cron}" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping inactive seasonal schedule."
+          fi
+
+      - name: Checkout repository
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: Set up Python
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        if: steps.check_time.outputs.should_run == 'true'
+        run: pip install -r requirements.txt --only-binary ":all:"
+
+      - name: Install package
+        if: steps.check_time.outputs.should_run == 'true'
+        run: pip install -e . --no-index --no-deps --no-build-isolation
+
+      - name: Fetch, score and render J/J+1/J+2 forecasts
+        if: steps.check_time.outputs.should_run == 'true'
+        shell: bash
+        env:
+          TZ: Europe/Paris
+        run: |
+          set -euo pipefail
+          mkdir -p _site forecasts
+          inputs=()
+          for day in today tomorrow D+2; do
+            out="forecasts/scored_${day}.json"
+            if meteoplaine-run --date "$day" --max-age 0 -o "$out" &&
+              python -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not any(s.get("hours") for s in d.get("sites", [])))' "$out"; then
+              inputs+=("$out")
+            else
+              echo "::warning::Failed to generate forecast for ${day}"
+            fi
+          done
+          if [ "${#inputs[@]}" -eq 0 ]; then
+            echo "::error::No forecast could be generated for any day."
+            exit 1
+          fi
+          meteoplaine-render "${inputs[@]}" -o _site/index.html
+
+      - name: Upload Pages artifact
+        if: steps.check_time.outputs.should_run == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
