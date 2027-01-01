@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from meteoplaine._pathguard import validate_cwd_path
+from meteoplaine._pathguard import validate_confined_path, validate_cwd_path
 from meteoplaine.fetch import DEFAULT_SITES_PATH, load_sites
 from meteoplaine.score import STATUS_PRIORITY, ScoringConfig, summarize_site
 
@@ -115,12 +115,7 @@ def _build_confidence(site: dict[str, Any]) -> dict[str, str]:
     return {"level": "high", "icon": "●", "label": "Confiance élevée"}
 
 
-def _build_site_alerts(
-    site: dict[str, Any],
-    summary: dict[str, Any],
-    hours: list[dict[str, Any]],
-    cfg: ScoringConfig,
-) -> list[dict[str, str]]:
+def _build_model_alerts(site: dict[str, Any]) -> list[dict[str, str]]:
     alerts: list[dict[str, str]] = []
     if site.get("no_meso_models"):
         alerts.append({"kind": "warn", "label": "Sans modèle méso"})
@@ -139,6 +134,19 @@ def _build_site_alerts(
     )
     if missing_models:
         alerts.append({"kind": "warn", "label": f"Modèles manquants : {', '.join(missing_models)}"})
+    if site.get("elevation_missing"):
+        alerts.append({"kind": "info", "label": "Altitude déco manquante"})
+    if site.get("pbl_missing"):
+        alerts.append({"kind": "info", "label": "PBL manquante"})
+    return alerts
+
+
+def _build_weather_alerts(
+    summary: dict[str, Any],
+    hours: list[dict[str, Any]],
+    cfg: ScoringConfig,
+) -> list[dict[str, str]]:
+    alerts: list[dict[str, str]] = []
     if any(float(h.get("max_gust_kmh", 0.0)) >= cfg.gust_warn_kmh for h in hours):
         peak_gust = max(float(h.get("max_gust_kmh", 0.0)) for h in hours)
         alerts.append({"kind": "warn", "label": f"Rafales {peak_gust:.0f} km/h"})
@@ -152,11 +160,19 @@ def _build_site_alerts(
         alerts.append({"kind": "info", "label": "Rafale GFS isolée ignorée"})
     if any(h.get("meso_both_off_sector") for h in hours):
         alerts.append({"kind": "info", "label": "Méso hors secteur"})
-    if site.get("elevation_missing"):
-        alerts.append({"kind": "info", "label": "Altitude déco manquante"})
-    if site.get("pbl_missing"):
-        alerts.append({"kind": "info", "label": "PBL manquante"})
     return alerts
+
+
+def _build_site_alerts(
+    site: dict[str, Any],
+    summary: dict[str, Any],
+    hours: list[dict[str, Any]],
+    cfg: ScoringConfig,
+) -> list[dict[str, str]]:
+    return [
+        *_build_model_alerts(site),
+        *_build_weather_alerts(summary, hours, cfg),
+    ]
 
 
 def _build_global_banners(scored: dict[str, Any]) -> list[dict[str, str]]:
@@ -472,7 +488,10 @@ def main() -> None:
         input_path = validate_cwd_path(raw_path, "inputs")
         datasets.append(json.loads(input_path.read_text(encoding="utf-8")))
 
-    sites_path = validate_cwd_path(args.sites, "--sites")
+    if args.sites == DEFAULT_SITES_PATH:
+        sites_path = validate_confined_path(args.sites, DEFAULT_SITES_PATH.parent, "--sites")
+    else:
+        sites_path = validate_cwd_path(args.sites, "--sites")
     directory_sites = load_sites(sites_path)
 
     ref_date: datetime.date | None = None

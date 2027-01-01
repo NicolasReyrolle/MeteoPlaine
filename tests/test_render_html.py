@@ -333,3 +333,36 @@ def test_render_cli_writes_output_file(tmp_path: Path, monkeypatch: Any) -> None
     content = output_path.read_text(encoding="utf-8")
     assert "TestSite" in content
     assert "Volmerange-les-Mines" in content
+
+
+def test_render_cli_default_sites_from_subdirectory(tmp_path: Path, monkeypatch: Any) -> None:
+    subdir = tmp_path / "subdir"
+    subdir.mkdir()
+    monkeypatch.chdir(subdir)
+    scored_path = subdir / "scored.json"
+    output_path = subdir / "index.html"
+
+    scored_payload = {
+        "date": "2027-01-01",
+        "window": "08h-16h",
+        "sites": [_make_site("TestSite", [_make_hour()])],
+    }
+    scored_path.write_text(json.dumps(scored_payload), encoding="utf-8")
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "meteoplaine-render",
+            "scored.json",
+            "--reference-date",
+            "2027-01-01",
+            "-o",
+            "index.html",
+        ],
+    )
+    main()
+
+    assert output_path.exists()
+    content = output_path.read_text(encoding="utf-8")
+    assert "Volmerange-les-Mines" in content
