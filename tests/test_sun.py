@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Unit tests for src/meteoplaine/_sun.py.
 
 Reference UTC times verified against api.sunrise-sunset.org (±1 min).
