@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>MeteoPlaine — Prévisions parapente</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-alt: #eef2f6;
+      --text: #16202a;
+      --muted: #52606d;
+      --border: #d9e2ec;
+      --accent: #0f62fe;
+      --go-bg: #d1fae5;
+      --go-fg: #064e3b;
+      --go-bar: #059669;
+      --marginal-bg: #fef08a;
+      --marginal-fg: #713f12;
+      --marginal-bar: #eab308;
+      --soup-bg: #dbeafe;
+      --soup-fg: #1e3a5f;
+      --soup-bar: #5b7fa6;
+      --nogo-bg: #fee2e2;
+      --nogo-fg: #7f1d1d;
+      --nogo-bar: #991b1b;
+      --warn-bg: #fef3c7;
+      --warn-fg: #78350f;
+      --info-bg: #e0f2fe;
+      --info-fg: #0c4a6e;
+      --danger-bg: #fee2e2;
+      --danger-fg: #7f1d1d;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --surface-alt: #1f2630;
+        --text: #e6edf3;
+        --muted: #9aa6b2;
+        --border: #30363d;
+        --accent: #58a6ff;
+        --go-bg: #0f3a2e;
+        --go-fg: #6ee7b7;
+        --go-bar: #10b981;
+        --marginal-bg: #42360a;
+        --marginal-fg: #fde047;
+        --marginal-bar: #facc15;
+        --soup-bg: #1c2c3d;
+        --soup-fg: #bfdbfe;
+        --soup-bar: #7da0c4;
+        --nogo-bg: #3b1219;
+        --nogo-fg: #fda4af;
+        --nogo-bar: #be123c;
+        --warn-bg: #382b12;
+        --warn-fg: #fde68a;
+        --info-bg: #12293d;
+        --info-fg: #7dd3fc;
+        --danger-bg: #3b181b;
+        --danger-fg: #fca5a5;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 14px 32px;
+    }
+
+    header.app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 0 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .share-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .share-btn:hover { border-color: var(--accent); }
+    .share-feedback {
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-height: 1.1em;
+      text-align: right;
+    }
+
+    nav.tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--bg);
+      padding: 6px 0;
+    }
+
+    [role="tab"] {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    [role="tab"] .tab-date {
+      font-size: 0.72rem;
+      font-weight: 400;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    [role="tab"][aria-selected="true"] {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    [role="tab"][aria-selected="true"] .tab-date {
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    [role="tabpanel"][hidden] { display: none; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .toggle-nogo {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .toggle-nogo input {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--accent);
+    }
+
+    .banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      margin-bottom: 10px;
+      border: 1px solid transparent;
+    }
+
+    .banner-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .banner-info { background: var(--info-bg); color: var(--info-fg); }
+    .banner-danger { background: var(--danger-bg); color: var(--danger-fg); }
+
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    article.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    article.card.status-go { border-left: 5px solid var(--go-bar); }
+    article.card.status-marginal { border-left: 5px solid var(--marginal-bar); }
+    article.card.status-soup-only { border-left: 5px solid var(--soup-bar); }
+    article.card.status-no-go { border-left: 5px solid var(--nogo-bar); }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .card-title-group { min-width: 0; }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.06rem;
+      font-weight: 700;
+    }
+
+    .card-meta {
+      margin-top: 3px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .score-block {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .score-main {
+      font-size: 1.35rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .score-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-go { background: var(--go-bg); color: var(--go-fg); }
+    .badge-marginal { background: var(--marginal-bg); color: var(--marginal-fg); }
+    .badge-soup-only { background: var(--soup-bg); color: var(--soup-fg); }
+    .badge-no-go { background: var(--nogo-bg); color: var(--nogo-fg); }
+    .badge-neutral { background: var(--surface-alt); color: var(--text); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-info { background: var(--info-bg); color: var(--info-fg); }
+    .badge-danger { background: var(--danger-bg); color: var(--danger-fg); }
+
+    .card-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+
+    .windows {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .window-pill {
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      font-weight: 600;
+      font-size: 0.82rem;
+    }
+
+    .confidence {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .timeline {
+      display: flex;
+      gap: 3px;
+      margin-top: 10px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .tl-slot {
+      flex: 1 0 30px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+
+    .tl-code {
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--muted);
+    }
+
+    .tl-bar-wrap {
+      width: 100%;
+      height: 14px;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .tl-bar {
+      width: 100%;
+      border-radius: 3px;
+    }
+
+    .tl-bar.status-go {
+      height: 14px;
+      background: var(--go-bar);
+    }
+
+    .tl-bar.status-marginal {
+      height: 10px;
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--marginal-bar),
+        var(--marginal-bar) 4px,
+        rgba(0, 0, 0, 0.22) 4px,
+        rgba(0, 0, 0, 0.22) 6px
+      );
+    }
+
+    .tl-bar.status-soup-only {
+      height: 8px;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--soup-bar),
+        var(--soup-bar) 3px,
+        rgba(255, 255, 255, 0.28) 3px,
+        rgba(255, 255, 255, 0.28) 5px
+      );
+    }
+
+    .tl-bar.status-no-go {
+      height: 5px;
+      background: var(--nogo-bar);
+      opacity: 0.85;
+    }
+
+    .tl-hour {
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .alerts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    details.card-details {
+      margin-top: 10px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+
+    details.card-details summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      list-style: none;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      padding: 7px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+      padding: 24px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    footer.app-footer {
+      margin-top: 28px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    footer.app-footer p { margin: 4px 0; }
+
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="app-header">
+      <div class="brand">
+        <h1>MeteoPlaine</h1>
+        <p>Prévisions multi-modèles parapente de plaine</p>
+      </div>
+      <div>
+        <button type="button" class="share-btn" id="share-btn">Partager</button>
+        <div class="share-feedback" id="share-feedback" aria-live="polite"></div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Périodes de prévision">
+      {% for day in days %}
+      <button
+        type="button"
+        role="tab"
+        id="tab-{{ day.id }}"
+        aria-controls="panel-{{ day.id }}"
+        aria-selected="{{ 'true' if loop.first else 'false' }}"
+        tabindex="{{ '0' if loop.first else '-1' }}"
+        data-tab-id="{{ day.id }}"
+      >
+        <span>{{ day.title }}</span>
+        <span class="tab-date">{{ day.date_label }}</span>
+      </button>
+      {% endfor %}
+      <button
+        type="button"
+        role="tab"
+        id="tab-directory"
+        aria-controls="panel-directory"
+        aria-selected="false"
+        tabindex="-1"
+        data-tab-id="directory"
+      >
+        <span>Tous les sites</span>
+        <span class="tab-date">{{ directory_sites | length }} sites</span>
+      </button>
+    </nav>
+
+    <main>
+      {% for day in days %}
+      <section
+        role="tabpanel"
+        id="panel-{{ day.id }}"
+        aria-labelledby="tab-{{ day.id }}"
+        {% if not loop.first %}hidden{% endif %}
+      >
+        {% if not day.available %}
+        <div class="empty-state">
+          <p>Aucune donnée scorée disponible pour {{ day.title }} ({{ day.date_label }}).</p>
+        </div>
+        {% else %}
+        <div class="toolbar">
+          <span>
+            {{ day.flyable_count }} site(s) volable(s) · {{ day.no_go_count }} NO_GO
+            {% if day.window_label %} · fenêtre solaire {{ day.window_label }} UTC{% endif %}
+          </span>
+          <label class="toggle-nogo">
+            <input type="checkbox" class="nogo-checkbox" data-panel="panel-{{ day.id }}">
+            Afficher les NO_GO
+          </label>
+        </div>
+
+        {% for banner in day.banners %}
+        <div class="banner banner-{{ banner.kind }}" role="status">{{ banner.text }}</div>
+        {% endfor %}
+
+        <div class="cards" data-cards>
+          {% for site in day.sites %}
+          <article
+            class="card status-{{ site.status_slug }}"
+            data-nogo="{{ 'true' if site.is_no_go else 'false' }}"
+            {% if site.is_no_go %}hidden{% endif %}
+          >
+            <div class="card-top">
+              <div class="card-title-group">
+                <h2 class="card-title">{{ site.name }}</h2>
+                <div class="card-meta">
+                  <span class="badge badge-{{ site.status_slug }}">{{ site.status_label }}</span>
+                  <span>{{ site.country }}</span>
+                  <span>· {{ site.drive_min }} min</span>
+                  {% if site.xc_star %}<span class="badge badge-info">XC*</span>{% endif %}
+                  {% if not site.official %}<span class="badge badge-neutral">NON-OFFICIEL</span>{% endif %}
+                  {% if not site.has_clear_window and site.has_ceiling_limit %}
+                  <span class="badge badge-warn">PLAFOND LIMITE</span>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="score-block">
+                <div class="score-main">{{ "%.1f"|format(site.best_feasibility_score) }}</div>
+                <div class="score-sub">
+                  comb {{ "%.0f"|format(site.best_combined_score) }} · aéro {{ "%.0f"|format(site.best_aerology_score) }}
+                </div>
+              </div>
+            </div>
+
+            <div class="card-summary">
+              <div class="windows">
+                {% if site.windows %}
+                  {% for w in site.windows %}
+                  <span class="window-pill">
+                    {{ w.label }}
+                    {% if w.ceiling_limit %}(plafond limite){% elif w.fog_locked %}(brouillard){% endif %}
+                  </span>
+                  {% endfor %}
+                {% else %}
+                  <span class="confidence">Aucun créneau volable</span>
+                {% endif %}
+              </div>
+              <span class="confidence" title="{{ site.confidence.label }}" aria-label="{{ site.confidence.label }}">
+                {{ site.confidence.icon }} {{ site.confidence.label }}
+              </span>
+            </div>
+
+            {% if site.hours %}
+            <div class="timeline" aria-label="Frise horaire (heures Europe/Paris)">
+              {% for h in site.hours %}
+              <div class="tl-slot" title="{{ h.local_hour }} — {{ h.status_label }} | feas {{ '%.1f'|format(h.feasibility_score) }} | raf {{ '%.0f'|format(h.max_gust_kmh) }} km/h | nuages {{ '%.0f'|format(h.cloud_low_eff_pct) }}%">
+                <span class="tl-code" aria-hidden="true">{{ 'G' if h.status == 'GO' else ('M' if h.status == 'MARGINAL' else ('S' if h.status == 'SOUP_ONLY' else '×')) }}</span>
+                <div class="tl-bar-wrap">
+                  <div class="tl-bar status-{{ h.status_slug }}"></div>
+                </div>
+                <span class="tl-hour">{{ h.local_hour[:2] }}h</span>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if site.alerts %}
+            <div class="alerts">
+              {% for alert in site.alerts %}
+              <span class="badge badge-{{ alert.kind }}">{{ alert.label }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if site.hours %}
+            <details class="card-details">
+              <summary>Détails heure par heure ({{ site.hours | length }}h · Europe/Paris)</summary>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Heure</th>
+                      <th>Statut</th>
+                      <th>Feas</th>
+                      <th>Aéro</th>
+                      <th>Dir</th>
+                      <th>Vis</th>
+                      <th>Comb</th>
+                      <th>Raf max</th>
+                      <th>Raf méd</th>
+                      <th>Nuages</th>
+                      <th>Plafond</th>
+                      <th>Pluie</th>
+                      <th>PBL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for h in site.hours %}
+                    <tr>
+                      <td>{{ h.local_hour }}</td>
+                      <td><span class="badge badge-{{ h.status_slug }}">{{ h.status_label }}</span></td>
+                      <td>{{ "%.1f"|format(h.feasibility_score) }}</td>
+                      <td>{{ "%.1f"|format(h.aerology_score) }}</td>
+                      <td>{{ "%.0f"|format(h.dir_score) }}</td>
+                      <td>{{ "%.0f"|format(h.visibility_score) }}</td>
+                      <td>{{ "%.1f"|format(h.combined_score) }}</td>
+                      <td>{{ "%.1f"|format(h.max_gust_kmh) }}</td>
+                      <td>{{ "%.1f"|format(h.median_gust_kmh) }}</td>
+                      <td>{{ "%.0f"|format(h.cloud_low_eff_pct) }}%</td>
+                      <td>{{ h.ceiling_margin_str }}</td>
+                      <td>{{ "%.1f"|format(h.max_precip_mm) }}</td>
+                      <td>{{ h.pbl_label }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% if day.flyable_count == 0 and day.no_go_count > 0 %}
+        <div class="empty-state" data-empty-flyable>
+          <p>Aucun site volable pour cette journée. Cochez « Afficher les NO_GO » pour voir le détail.</p>
+        </div>
+        {% endif %}
+        {% endif %}
+      </section>
+      {% endfor %}
+
+      <section role="tabpanel" id="panel-directory" aria-labelledby="tab-directory" hidden>
+        <div class="toolbar">
+          <span>Annuaire de référence ({{ directory_sites | length }} sites)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Site</th>
+                <th>Pays</th>
+                <th>Secteurs</th>
+                <th>Altitude</th>
+                <th>Trajet</th>
+                <th>Statut</th>
+                <th>Coordonnées</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for site in directory_sites %}
+              <tr>
+                <td><strong>{{ site.name }}</strong></td>
+                <td>{{ site.country }}</td>
+                <td>
+                  {% for sec in site.sectors %}
+                  <div>{{ sec.label }}{% if sec.role != 'primary' %} ({{ sec.role_label }}){% endif %}</div>
+                  {% endfor %}
+                </td>
+                <td>{{ site.elevation_str }}</td>
+                <td>{{ site.drive_min }} min</td>
+                <td>
+                  {% if site.official %}<span class="badge badge-neutral">Officiel</span>{% else %}<span class="badge badge-warn">Non-officiel</span>{% endif %}
+                  {% if site.xc_star %}<span class="badge badge-info">XC*</span>{% endif %}
+                </td>
+                <td>{{ site.coords }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>
+        Dernière mise à jour : <time datetime="{{ generated_at_iso }}">{{ generated_at_label }} (Europe/Paris)</time>
+        · Version <strong>{{ app_version }}</strong>
+      </p>
+      <p>
+        Avertissement : ces prévisions automatiques et scores indicatifs ne remplacent jamais l'analyse météorologique complète,
+        l'observation sur site ni le jugement du pilote. Le vol libre comporte des risques : volez sous votre entière responsabilité.
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+      var panels = Array.prototype.slice.call(document.querySelectorAll('[role="tabpanel"]'));
+
+      function selectTab(tabId) {
+        tabs.forEach(function (tab) {
+          var active = tab.getAttribute("data-tab-id") === tabId;
+          tab.setAttribute("aria-selected", active ? "true" : "false");
+          tab.setAttribute("tabindex", active ? "0" : "-1");
+        });
+        panels.forEach(function (panel) {
+          panel.hidden = panel.id !== "panel-" + tabId;
+        });
+      }
+
+      tabs.forEach(function (tab, index) {
+        tab.addEventListener("click", function () {
+          selectTab(tab.getAttribute("data-tab-id"));
+        });
+        tab.addEventListener("keydown", function (event) {
+          var next = index;
+          if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+          else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = tabs.length - 1;
+          else return;
+          event.preventDefault();
+          tabs[next].focus();
+          selectTab(tabs[next].getAttribute("data-tab-id"));
+        });
+      });
+
+      var nowHour = new Date().getHours();
+      selectTab(nowHour >= 19 ? "tomorrow" : "today");
+
+      var checkboxes = Array.prototype.slice.call(document.querySelectorAll(".nogo-checkbox"));
+      checkboxes.forEach(function (checkbox) {
+        checkbox.addEventListener("change", function () {
+          var panel = document.getElementById(checkbox.getAttribute("data-panel"));
+          if (!panel) return;
+          var cards = panel.querySelectorAll('article.card[data-nogo="true"]');
+          cards.forEach(function (card) {
+            card.hidden = !checkbox.checked;
+          });
+          var empty = panel.querySelector("[data-empty-flyable]");
+          if (empty) empty.hidden = checkbox.checked;
+        });
+      });
+
+      var shareBtn = document.getElementById("share-btn");
+      var feedback = document.getElementById("share-feedback");
+      if (shareBtn) {
+        shareBtn.addEventListener("click", function () {
+          var shareData = {
+            title: document.title,
+            text: "Prévisions parapente MeteoPlaine",
+            url: window.location.href
+          };
+          if (navigator.share) {
+            navigator.share(shareData).catch(function () {});
+            return;
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(window.location.href).then(function () {
+              feedback.textContent = "Lien copié";
+              setTimeout(function () { feedback.textContent = ""; }, 2500);
+            }).catch(function () {
+              feedback.textContent = "Copie impossible";
+            });
+          } else {
+            feedback.textContent = "Partage non supporté";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

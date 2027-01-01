@@ -14,7 +14,10 @@ MeteoPlaine/
 │       ├── __init__.py
 │       ├── fetch.py         # Téléchargement des prévisions Open-Meteo
 │       ├── score.py         # Scoring horaire et recommandations
-│       └── run.py           # Commande unifiée fetch+score (meteoplaine-run)
+│       ├── run.py           # Commande unifiée fetch+score (meteoplaine-run)
+│       ├── render_html.py   # Génération HTML statique mobile-first (meteoplaine-render)
+│       └── templates/
+│           └── index.html.j2 # Template Jinja2 autonome
 ├── forecasts/               # Prévisions mises en cache (ignorées par Git)
 └── tests/
     ├── fixtures/
@@ -22,12 +25,13 @@ MeteoPlaine/
     ├── test_fetch.py        # Tests unitaires batching / retry / concurrence
     ├── test_flight_journal.py   # Validation terrain hors ligne
     ├── test_integration_live.py # Test réseau optionnel (RUN_LIVE_TESTS=1)
+    ├── test_render_html.py  # Tests unitaires du rendu HTML
     └── test_score.py        # Tests unitaires (unittest / compatible pytest)
 ```
 
 ## Installation
 
-Python 3.11+ recommandé (bibliothèque standard + `certifi` pour les certificats SSL) :
+Python 3.11+ recommandé (bibliothèque standard + `certifi` pour les certificats SSL + `Jinja2` pour le rendu HTML) :
 
 ```bash
 python3 -m venv .venv
@@ -35,7 +39,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Pour installer le package en mode éditable (et disposer des commandes `meteoplaine-run` / `meteoplaine-fetch` / `meteoplaine-score`) :
+Pour installer le package en mode éditable (et disposer des commandes `meteoplaine-run` / `meteoplaine-fetch` / `meteoplaine-score` / `meteoplaine-render`) :
 
 ```bash
 pip install -e .
@@ -128,7 +132,36 @@ Options de `meteoplaine-score` :
   - le critère PBL reste neutre (non bloquant) : `pbl_rising` vaut `None` (et `pbl_available` vaut `False` si aucune valeur valide n'est présente sur l'heure) ;
   - les sites concernés sont listés dans `sites_missing_pbl` (`pbl_missing: true`) et un `[AVERTISSEMENT]` explicite est affiché en sortie console (ainsi que `NO_PBL` / `pbl=n/a` en `--verbose`).
 
-### 3. Lancer les tests
+### 3. Générer la page HTML locale (`meteoplaine-render`)
+
+À partir d'un ou plusieurs fichiers JSON scorés (générés via `-o`), `meteoplaine-render` produit un fichier `index.html` autonome et mobile-first (4 onglets : `Aujourd'hui`, `Demain`, `J+2`, `Tous les sites`, bascule automatique à `Demain` à partir de 19h locale, thème clair/sombre auto, heures converties en `Europe/Paris`) :
+
+```bash
+# Exporter les scores des 3 jours
+meteoplaine-run --date today -o forecasts/scored_today.json
+meteoplaine-run --date tomorrow -o forecasts/scored_tomorrow.json
+meteoplaine-run --date D+2 -o forecasts/scored_d2.json
+
+# Générer index.html
+meteoplaine-render \
+  forecasts/scored_today.json \
+  forecasts/scored_tomorrow.json \
+  forecasts/scored_d2.json \
+  -o forecasts/index.html
+
+# Ouvrir dans le navigateur (macOS)
+open forecasts/index.html
+```
+
+Options de `meteoplaine-render` :
+
+- `inputs` : un ou plusieurs fichiers JSON scorés (classés automatiquement par date dans `Aujourd'hui` / `Demain` / `J+2`).
+- `-o / --output PATH` : fichier HTML de sortie (défaut `index.html`).
+- `--sites PATH` : catalogue JSON de référence pour l'onglet `Tous les sites` (défaut `sites-parapente.json`).
+- `--reference-date YYYY-MM-DD` : date de référence pour mapper `Aujourd'hui` / `Demain` / `J+2` (utile pour tester d'anciennes prévisions ; défaut : date du jour `Europe/Paris`).
+- `--include-soup-only` : inclut les créneaux `SOUP_ONLY` dans les résumés et le classement.
+
+### 4. Lancer les tests
 
 ```bash
 python -m unittest discover -s tests -v
