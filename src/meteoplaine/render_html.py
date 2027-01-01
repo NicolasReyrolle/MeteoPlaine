@@ -113,7 +113,11 @@ def format_sectors(sectors: list[dict[str, Any]]) -> list[dict[str, str]]:
             {
                 "label": f"{cardinal} ({degrees})",
                 "role": role,
-                "role_label": "Principal" if role == "primary" else "Tolérance",
+                "role_label": {
+                    "primary": "Principal",
+                    "alt": "Alternatif",
+                    "tolerance": "Tolérance",
+                }.get(role, role),
             }
         )
     return formatted
