@@ -228,7 +228,12 @@ def _prepare_hour(h: dict[str, Any], date_str: str | None) -> dict[str, Any]:
     margin = h.get("ceiling_margin_m")
     margin_str = f"{margin:.0f} m" if isinstance(margin, (int, float)) else "n/a"
     pbl_rising = h.get("pbl_rising")
-    pbl_label = "n/a" if pbl_rising is None else ("↑" if pbl_rising else "↓")
+    if pbl_rising is None:
+        pbl_label = "n/a"
+    elif pbl_rising:
+        pbl_label = "↑"
+    else:
+        pbl_label = "↓"
     return {
         "local_hour": utc_hour_to_paris(date_str, str(h.get("hour", ""))),
         "utc_hour": str(h.get("hour", "")),
