@@ -130,6 +130,11 @@ class ScoringConfig:
     ceiling_margin_ideal_m: float = 100.0
     ceiling_margin_marginal_m: float = 50.0
     ceiling_margin_penalty_max: float = 15.0
+    # Inclusive lower bound for hour filtering (0 = no lower bound).
+    # Set automatically from solar window (sunrise − margin) when not overridden.
+    start_hour_inclusive: int = 0
+    # Exclusive upper bound for hour filtering (None = no upper bound).
+    # Set automatically from solar window (sunset + margin) when not overridden.
     end_hour_exclusive: int | None = None
     include_soup_only: bool = False
 
@@ -548,13 +553,16 @@ def score_hour(
     }
 
 
-def _hour_in_window(hour: str, end_hour_exclusive: int | None) -> bool:
-    if end_hour_exclusive is None:
-        return True
+def _hour_in_window(hour: str, start_hour_inclusive: int, end_hour_exclusive: int | None) -> bool:
     try:
-        return int(hour[:2]) < end_hour_exclusive
+        h = int(hour[:2])
     except (ValueError, TypeError):
         return True
+    if h < start_hour_inclusive:
+        return False
+    if end_hour_exclusive is not None and h >= end_hour_exclusive:  # noqa: SIM103
+        return False
+    return True
 
 
 def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
@@ -582,7 +590,9 @@ def score_dataset(data: dict[str, Any], cfg: ScoringConfig) -> dict[str, Any]:
                 if not isinstance(row, dict):
                     continue
                 hour = row.get("hour")
-                if not hour or not _hour_in_window(str(hour), cfg.end_hour_exclusive):
+                if not hour or not _hour_in_window(
+                    str(hour), cfg.start_hour_inclusive, cfg.end_hour_exclusive
+                ):
                     continue
                 if not _has_weather_data(row):
                     continue
@@ -851,6 +861,9 @@ def main() -> None:
     parser.add_argument("--ceiling-limit-cloud", type=float, default=85.0)
     parser.add_argument("--ceiling-margin-ideal", type=float, default=100.0)
     parser.add_argument("--ceiling-margin-marginal", type=float, default=50.0)
+    parser.add_argument(
+        "--start-hour", type=int, default=0, help="Inclusive lower hour bound (default: 0)"
+    )
     parser.add_argument("--end-hour", type=int, default=None, help="Exclusive upper hour bound")
     parser.add_argument("--low-conf-errors", type=int, default=2)
     parser.add_argument("--sector-falloff", type=float, default=12.0)
@@ -901,6 +914,7 @@ def main() -> None:
         ceiling_limit_max_cloud_pct=args.ceiling_limit_cloud,
         ceiling_margin_ideal_m=args.ceiling_margin_ideal,
         ceiling_margin_marginal_m=args.ceiling_margin_marginal,
+        start_hour_inclusive=args.start_hour,
         end_hour_exclusive=args.end_hour,
         low_conf_max_failed_models=args.low_conf_errors,
         include_soup_only=args.include_soup_only,

@@ -103,7 +103,9 @@ class TestEnsureForecast(unittest.TestCase):
             sites_path.write_text(json.dumps([_minimal_site()]), encoding="utf-8")
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_fake_fetch_all):
-                out = ensure_forecast("2026-12-20", forecasts_dir, 3.0, sites_path=sites_path)
+                out = ensure_forecast(
+                    "2026-12-20", forecasts_dir, 3.0, 10, 17, sites_path=sites_path
+                )
 
             self.assertTrue(out.exists())
             payload = json.loads(out.read_text(encoding="utf-8"))
@@ -127,7 +129,7 @@ class TestEnsureForecast(unittest.TestCase):
                 return [], 0, 0
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_should_not_be_called):
-                result = ensure_forecast("2026-12-20", forecasts_dir, 3.0)
+                result = ensure_forecast("2026-12-20", forecasts_dir, 3.0, 10, 17)
 
             self.assertFalse(fetch_called)
             self.assertEqual(result, out)
@@ -151,7 +153,7 @@ class TestEnsureForecast(unittest.TestCase):
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_capture):
                 ensure_forecast(
-                    "2026-12-20", forecasts_dir, 3.0, sites_path=sites_path, max_drive=60
+                    "2026-12-20", forecasts_dir, 3.0, 10, 17, sites_path=sites_path, max_drive=60
                 )
 
             self.assertEqual(len(captured[0]), 1)
@@ -168,7 +170,9 @@ class TestEnsureForecastExtra(unittest.TestCase):
             sites_path.write_text(json.dumps([_minimal_site()]), encoding="utf-8")
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_fake_fetch_all):
-                out = ensure_forecast("2026-12-20", forecasts_dir, 3.0, sites_path=sites_path)
+                out = ensure_forecast(
+                    "2026-12-20", forecasts_dir, 3.0, 10, 17, sites_path=sites_path
+                )
 
             payload = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(payload["window"], "10h-17h")
@@ -195,7 +199,7 @@ class TestEnsureForecastExtra(unittest.TestCase):
                 return _fake_fetch_all(*args, **kwargs)  # type: ignore[arg-type]
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_track):
-                ensure_forecast("2026-12-20", forecasts_dir, 3.0, sites_path=sites_path)
+                ensure_forecast("2026-12-20", forecasts_dir, 3.0, 10, 17, sites_path=sites_path)
 
             self.assertTrue(fetch_called)
 
@@ -208,7 +212,9 @@ class TestEnsureForecastExtra(unittest.TestCase):
             sites_path.write_text(json.dumps([_minimal_site()]), encoding="utf-8")
 
             with patch("meteoplaine.run.fetch_all_forecasts", side_effect=_fake_fetch_all):
-                out = ensure_forecast("2026-12-20", forecasts_dir, 3.0, sites_path=sites_path)
+                out = ensure_forecast(
+                    "2026-12-20", forecasts_dir, 3.0, 10, 17, sites_path=sites_path
+                )
 
             self.assertTrue(forecasts_dir.is_dir())
             self.assertTrue(out.exists())
